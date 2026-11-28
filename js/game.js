@@ -282,6 +282,7 @@
   let coinCount = 0;
 
   let player = null;
+  let projectiles = [];
   let particles = [];
   let popups = [];
   let blockBounces = [];
@@ -296,6 +297,7 @@
     timeLeft = 300;
     score = 0;
     coinCount = 0;
+    projectiles = [];
     particles = [];
     popups = [];
     blockBounces = [];
@@ -570,12 +572,14 @@
   }
 
   function damagePlayer(enemy) {
-    const dir = player.x + player.w / 2 >= enemy.x + enemy.w / 2 ? 1 : -1;
-    enemy.facing = dir;
+    const dir = player.x + player.w / 2 >= enemy.x + (enemy.w || 0) / 2 ? 1 : -1;
+    if (enemy.facing !== undefined) enemy.facing = dir;
     if (enemy.kind === "crab") {
       audio.crabPinch();
-    } else if (enemy.kind === "spy") {
-      audio.bagWhack();
+    } else if (enemy.kind === "spy" || enemy.kind === "kiss") {
+      audio.kissHit();
+      for (let i = 0; i < 5; i++) spawnHeart(player.x + player.w / 2, player.y + 18);
+      spawnSparkles(player.x + player.w / 2, player.y + player.h * 0.45, 10, "#FF69B4");
     } else {
       enemy.headbuttTimer = 0.38;
       audio.headbuttHurt();
@@ -879,8 +883,8 @@
         if (en.pinchCooldown > 0) en.pinchCooldown = Math.max(0, en.pinchCooldown - dt);
         if (en.pinchTimer > 0) en.pinchTimer = Math.max(0, en.pinchTimer - dt);
       } else if (en.kind === "spy") {
-        if (en.whackCooldown > 0) en.whackCooldown = Math.max(0, en.whackCooldown - dt);
-        if (en.whackTimer > 0) en.whackTimer = Math.max(0, en.whackTimer - dt);
+        if (en.kissCooldown > 0) en.kissCooldown = Math.max(0, en.kissCooldown - dt);
+        if (en.kissTimer > 0) en.kissTimer = Math.max(0, en.kissTimer - dt);
       } else if (en.headbuttTimer > 0) {
         en.headbuttTimer = Math.max(0, en.headbuttTimer - dt);
       }
@@ -901,19 +905,26 @@
             if (gameState === "lose") return;
           }
         }
-      } else if (en.kind === "spy" && en.whackTimer > 0) {
-        if (en.whackTimer <= 0.26 && !en.whackHitDone &&
-            player.invincibleTimer <= 0 && player.hurtKnockbackTimer <= 0) {
-          const bagX = en.facing > 0 ? en.x + en.w - 6 : en.x - 34;
-          const bagW = 40;
-          if (
-            player.x < bagX + bagW && player.x + player.w > bagX &&
-            player.y < en.y + en.h && player.y + player.h > en.y + 6
-          ) {
-            en.whackHitDone = true;
-            damagePlayer(en);
-            if (gameState === "lose") return;
-          }
+      } else if (en.kind === "spy" && en.kissTimer > 0) {
+        if (en.kissTimer <= 0.36 && !en.kissFired) {
+          en.kissFired = true;
+          const mouthX = en.facing > 0 ? en.x + en.w + 4 : en.x - 24;
+          const mouthY = en.y + 14;
+          projectiles.push({
+            kind: "kiss",
+            x: mouthX,
+            y: mouthY,
+            baseY: mouthY,
+            w: 22,
+            h: 20,
+            vx: en.facing * 215,
+            facing: en.facing,
+            age: 0,
+            life: 1.9,
+            trailAccum: 0,
+          });
+          audio.kissBlow();
+          spawnSparkles(mouthX + 10, mouthY + 8, 5, "#FF79B0");
         }
       } else {
         en.walkPhase += dt * 7;
@@ -947,19 +958,19 @@
           }
         }
 
-        // Spy proximity trigger for handbag whack attack
-        if (en.kind === "spy" && en.whackCooldown <= 0 &&
+        // Spy range trigger for seductive blown-kiss projectile attack
+        if (en.kind === "spy" && en.kissCooldown <= 0 &&
             player.invincibleTimer <= 0 && player.hurtKnockbackTimer <= 0) {
           const playerCx = player.x + player.w / 2;
           const enemyCx = en.x + en.w / 2;
           const gap = Math.abs(playerCx - enemyCx) - (player.w + en.w) / 2;
-          const vertOverlap = player.y + player.h > en.y + 6 && player.y < en.y + en.h;
-          if (gap >= -4 && gap < 38 && vertOverlap) {
+          const vertDiff = Math.abs((player.y + player.h / 2) - (en.y + en.h / 2));
+          if (gap >= 12 && gap < 270 && vertDiff < 120) {
             en.facing = playerCx >= enemyCx ? 1 : -1;
             en.vx = en.facing * Math.abs(en.vx);
-            en.whackTimer = 0.48;
-            en.whackCooldown = 1.2;
-            en.whackHitDone = false;
+            en.kissTimer = 0.56;
+            en.kissCooldown = 2.35;
+            en.kissFired = false;
           }
         }
       }
@@ -987,13 +998,54 @@
             en.pinchHitDone = true;
             en.pinchCooldown = 1.15;
           } else if (en.kind === "spy") {
-            en.whackTimer = 0.24;
-            en.whackHitDone = true;
-            en.whackCooldown = 1.2;
+            en.kissTimer = 0.36;
+            en.kissFired = true;
+            en.kissCooldown = 2.0;
           }
           damagePlayer(en);
           if (gameState === "lose") return;
         }
+      }
+    }
+
+    // Update enemy projectiles (Spy flying kisses)
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+      const proj = projectiles[i];
+      proj.age += dt;
+      proj.life -= dt;
+      proj.x += proj.vx * dt;
+      proj.y = proj.baseY + Math.sin(proj.age * 9) * 8;
+      proj.trailAccum += dt;
+      if (proj.trailAccum >= 0.12) {
+        proj.trailAccum = 0;
+        particles.push({
+          x: proj.x + proj.w / 2,
+          y: proj.y + proj.h / 2,
+          vx: -proj.facing * 24,
+          vy: -28 - Math.random() * 20,
+          size: 8,
+          color: "#FF79B0",
+          life: 0.42,
+          maxLife: 0.42,
+          gravity: -15,
+          kind: "heart",
+        });
+      }
+      const pCol = Math.floor((proj.x + proj.w / 2) / level.TILE);
+      const pRow = Math.floor((proj.y + proj.h / 2) / level.TILE);
+      if (proj.life <= 0 || isSolidTile(pRow, pCol)) {
+        spawnSparkles(proj.x + proj.w / 2, proj.y + proj.h / 2, 5, "#FF79B0");
+        projectiles.splice(i, 1);
+        continue;
+      }
+      if (
+        player.invincibleTimer <= 0 && player.hurtKnockbackTimer <= 0 &&
+        player.x < proj.x + proj.w && player.x + player.w > proj.x &&
+        player.y < proj.y + proj.h && player.y + player.h > proj.y
+      ) {
+        projectiles.splice(i, 1);
+        damagePlayer(proj);
+        if (gameState === "lose") return;
       }
     }
 
@@ -1132,13 +1184,25 @@
   }
 
   function drawPixelHeart(x, y, size) {
-    ctx.fillStyle = "#12101A";
-    ctx.fillRect(x - size / 2 - 1, y - size / 2 - 1, size + 2, size * 0.8 + 2);
-    ctx.fillStyle = "#FF3B6F";
-    ctx.fillRect(x - size / 2, y - size / 2, size * 0.42, size * 0.45);
-    ctx.fillRect(x + size * 0.08, y - size / 2, size * 0.42, size * 0.45);
-    ctx.fillRect(x - size * 0.35, y - size * 0.15, size * 0.7, size * 0.45);
-    ctx.fillRect(x - size * 0.15, y + size * 0.25, size * 0.3, size * 0.25);
+    const u = Math.max(1.5, size / 7);
+    const ox = Math.round(x - 3.5 * u);
+    const oy = Math.round(y - 3 * u);
+    const rows = [
+      " 11 11 ",
+      "1221221",
+      "1232221",
+      " 12221 ",
+      "  121  ",
+      "   1   ",
+    ];
+    for (let r = 0; r < rows.length; r++) {
+      for (let c = 0; c < rows[r].length; c++) {
+        const ch = rows[r][c];
+        if (ch === " ") continue;
+        ctx.fillStyle = ch === "1" ? "#3B0A22" : (ch === "3" ? "#FFF0F6" : "#FF2E7A");
+        ctx.fillRect(Math.round(ox + c * u), Math.round(oy + r * u), Math.ceil(u), Math.ceil(u));
+      }
+    }
   }
 
   function drawGiantYouLoseBanner() {
@@ -1328,8 +1392,8 @@
         let img;
         if (!en.alive) {
           img = assets.spy_idle;
-        } else if (en.whackTimer > 0) {
-          img = en.whackTimer > 0.26 ? assets.spy_windup : assets.spy_strike;
+        } else if (en.kissTimer > 0) {
+          img = assets.spy_listen;
         } else {
           const f = (Math.floor(en.walkPhase) % 2) + 1;
           img = assets[`spy_walk${f}`];
@@ -1348,6 +1412,16 @@
           ctx.drawImage(img, bodyCenterX - drawW / 2, drawY, drawW, drawH);
         }
         ctx.restore();
+        if (en.alive && en.kissTimer > 0.36) {
+          const charge = 1 - (en.kissTimer - 0.36) / 0.20;
+          const mx = Math.round(bodyCenterX + en.facing * 20);
+          const my = Math.round(en.y + 18);
+          ctx.save();
+          ctx.shadowColor = "#FF4D94";
+          ctx.shadowBlur = 10;
+          drawPixelHeart(mx, my, 10 + charge * 10);
+          ctx.restore();
+        }
         continue;
       }
 
@@ -1371,6 +1445,19 @@
       } else {
         ctx.drawImage(img, Math.round(ex + en.w / 2 - drawW / 2), Math.round(drawY), drawW, drawH);
       }
+      ctx.restore();
+    }
+
+    // 7.5 Flying Kiss Projectiles
+    for (const proj of projectiles) {
+      const px = Math.round(proj.x + proj.w / 2 - cameraX);
+      const py = Math.round(proj.y + proj.h / 2);
+      if (px < -40 || px > VIEW_W + 40) continue;
+      const pulse = Math.sin(proj.age * 16) * 2.5;
+      ctx.save();
+      ctx.shadowColor = "#FF4D94";
+      ctx.shadowBlur = 12;
+      drawPixelHeart(px, py, 24 + pulse);
       ctx.restore();
     }
 

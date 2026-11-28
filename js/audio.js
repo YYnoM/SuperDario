@@ -104,10 +104,16 @@ class RetroAudio {
     [523, 659, 880, 1047, 1568].forEach((f, i) => this.tone(f, f, 0.09, "sawtooth", 0.08, i * 0.045));
   }
 
-  bagWhack() {
-    // Crisp handbag slap + comic hurt drop
-    this.tone(420, 95, 0.12, "triangle", 0.2);
-    this.tone(520, 150, 0.24, "square", 0.13, 0.03);
+  kissBlow() {
+    // Cheeky 16-bit "muah~" blown-kiss chirp
+    this.tone(640, 1180, 0.09, "sine", 0.13);
+    this.tone(920, 1460, 0.08, "triangle", 0.1, 0.06);
+  }
+
+  kissHit() {
+    // Seductive charm swoop + comic hurt drop
+    this.tone(880, 440, 0.11, "sine", 0.16);
+    this.tone(540, 150, 0.24, "triangle", 0.16, 0.05);
   }
 
   unlockJojo() {

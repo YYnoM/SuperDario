@@ -26,7 +26,7 @@
 | :---: | :---: | :---: | :---: | :--- |
 | <img src="assets/game/dario_angry_idle.png" height="72" alt="Dari00" /><br>**Dari00** | <img src="assets/game/item_oval1.png" height="36" alt="Balls" /><br>**BALLS（蛋蛋）** | <img src="assets/game/whale_walk1.png" height="44" alt="小蓝鲸" /><br>**小蓝鲸** | <img src="assets/game/flag_pole_ant.png" height="64" alt="ANT 旗帜" /><br>**ANT 蚂蚁旗** | 开局自带 **×1**（单蛋起步，请务必护好）。小心小蓝鲸冷不丁一记**夺命铁头功直顶下三路**。 |
 | <img src="assets/sprites/RAM/idle.png" height="72" alt="Ram Altman" /><br>**Ram Altman** | <img src="assets/sprites/RAM/ram_item.png" height="28" alt="内存条" /><br>**RAM（内存条）** | <img src="assets/sprites/CRAB/idle.png" height="36" alt="小螃蟹" /><br>**小螃蟹** | <img src="assets/game/flag_pole_ram.png" height="64" alt="内存条旗帜" /><br>**内存条大旗** | 上下文窗口太能吃，内存条一根都不够！提防小螃蟹的**伸缩大钳子迎面一夹**。 |
-| <img src="assets/sprites/RTX/idle.png" height="72" alt="Alice" /><br>**Alice** | <img src="assets/sprites/RTX/gpu_item.png" height="32" alt="显卡" /><br>**GPU（显卡）** | <img src="assets/sprites/executive_spy/idle.png" height="64" alt="女间谍" /><br>**女间谍** | <img src="assets/game/flag_pole_gpu.png" height="64" alt="显卡旗帜" /><br>**RTX 显卡旗** | *买得越多，省得越多！* 走路带皮衣气场，但千万别硬接**女间谍的高定手提包暴击**。 |
+| <img src="assets/sprites/RTX/idle.png" height="72" alt="Alice" /><br>**Alice** | <img src="assets/sprites/RTX/gpu_item.png" height="32" alt="显卡" /><br>**GPU（显卡）** | <img src="assets/sprites/executive_spy/idle.png" height="64" alt="中国女间谍" /><br>**中国女间谍** | <img src="assets/game/flag_pole_gpu.png" height="64" alt="显卡旗帜" /><br>**RTX 显卡旗** | *买得越多，省得越多！* 走路带皮衣气场，但切记**防止被中国女间谍的夺命飞吻勾引**。 |
 
 ---
 
@@ -62,7 +62,7 @@
 | `R` | 一键重开 |
 | `M` | 开启 / 静音 复古 8-Bit 合成音效 |
 
-> 💡 **通关秘籍**：遇到小蓝鲸、小螃蟹或女间谍，别硬刚正面，跳起来**从正上方一脚踩扁**还能借力二段起跳；多顶问号砖块囤够道具，直接变身飞着过关！
+> 💡 **通关秘籍**：遇到小蓝鲸、小螃蟹或中国女间谍，千万别硬刚正面，更要**防止被中国女间谍的飞吻勾引**！跳起来躲开爱心弹幕，或**从正上方一脚踩扁**借力二段起跳；多顶问号砖块囤够道具，直接变身飞着过关！
 
 ---
 

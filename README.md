@@ -26,7 +26,7 @@ Pick your favorite AI titan, double-jump across classic brick-and-pipe terrain, 
 | :---: | :---: | :---: | :---: | :--- |
 | <img src="assets/game/dario_angry_idle.png" height="72" alt="Dari00" /><br>**Dari00** | <img src="assets/game/item_oval1.png" height="36" alt="Balls" /><br>**BALLS** | <img src="assets/game/whale_walk1.png" height="44" alt="Blue Whale" /><br>**Blue Whale** | <img src="assets/game/flag_pole_ant.png" height="64" alt="ANT Flag" /><br>**ANT Flag** | Starts with **×1** (handle with care). Watch out for the Blue Whale's devastating **crotch-headbutt**. |
 | <img src="assets/sprites/RAM/idle.png" height="72" alt="Ram Altman" /><br>**Ram Altman** | <img src="assets/sprites/RAM/ram_item.png" height="28" alt="RAM" /><br>**RAM** | <img src="assets/sprites/CRAB/idle.png" height="36" alt="Claude Crab" /><br>**Claude Crab** | <img src="assets/game/flag_pole_ram.png" height="64" alt="RAM Flag" /><br>**RAM Flag** | Context windows are hungry and $7T won't allocate itself. Dodge the Crab's **extendo-claw pinch**. |
-| <img src="assets/sprites/RTX/idle.png" height="72" alt="Alice" /><br>**Alice** | <img src="assets/sprites/RTX/gpu_item.png" height="32" alt="GPU" /><br>**GPU** | <img src="assets/sprites/executive_spy/idle.png" height="64" alt="Executive Spy" /><br>**Executive Spy** | <img src="assets/game/flag_pole_gpu.png" height="64" alt="GPU Flag" /><br>**GPU Flag** | *The more you buy, the more you save.* Beware the **Executive Spy's** lethal luxury handbag swing. |
+| <img src="assets/sprites/RTX/idle.png" height="72" alt="Alice" /><br>**Alice** | <img src="assets/sprites/RTX/gpu_item.png" height="32" alt="GPU" /><br>**GPU** | <img src="assets/sprites/executive_spy/idle.png" height="64" alt="Chinese Female Spy" /><br>**Chinese Female Spy** | <img src="assets/game/flag_pole_gpu.png" height="64" alt="GPU Flag" /><br>**GPU Flag** | *The more you buy, the more you save.* Stay focused and **don't get seduced by the Chinese female spy's flying kisses**. |
 
 ---
 
@@ -62,7 +62,7 @@ Hoarding resources doesn't just boost your ego — it mutates your sprite and ac
 | `R` | Instant Restart |
 | `M` | Mute / Unmute Retro Chiptune SFX |
 
-> 💡 **Pro Tip:** Stomp enemies from above to bounce and clear the path — don't try to face-tank a Blue Whale headbutt, a Crab claw, or a designer handbag.
+> 💡 **Pro Tip:** Stomp enemies from above to bounce and clear the path — don't try to face-tank a Blue Whale headbutt, a Crab claw, or get seduced by a Chinese female spy's flying kiss.
 
 ---
 

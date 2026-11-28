@@ -184,9 +184,9 @@
           vy: 0,
           alive: true,
           squishTimer: 0,
-          whackTimer: 0,
-          whackCooldown: 0,
-          whackHitDone: false,
+          kissTimer: 0,
+          kissCooldown: 0.4 + (c % 3) * 0.25,
+          kissFired: false,
           facing: -1,
           walkPhase: c * 0.4,
         });
