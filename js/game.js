@@ -484,27 +484,66 @@
     }
   }
 
+  function rectHitsSolid(x, y, w, h) {
+    const T = level.TILE;
+    const left = Math.floor(x / T);
+    const right = Math.floor((x + w - 0.01) / T);
+    const top = Math.floor(y / T);
+    const bottom = Math.floor((y + h - 0.01) / T);
+    for (let r = top; r <= bottom; r++) {
+      for (let c = left; c <= right; c++) {
+        if (isSolidTile(r, c)) return true;
+      }
+    }
+    return false;
+  }
+
+  function hasSolidBetween(x1, x2, yTop, yBottom) {
+    const T = level.TILE;
+    const left = Math.floor(Math.min(x1, x2) / T);
+    const right = Math.floor(Math.max(x1, x2) / T);
+    const top = Math.floor(yTop / T);
+    const bottom = Math.floor((yBottom - 0.01) / T);
+    for (let r = top; r <= bottom; r++) {
+      for (let c = left; c <= right; c++) {
+        if (isSolidTile(r, c)) return true;
+      }
+    }
+    return false;
+  }
+
   function moveAndCollideRect(ent, dt, isPlayer = false) {
     const T = level.TILE;
-    ent.x += ent.vx * dt;
+    const vxDir = ent.vx;
+    ent.x += vxDir * dt;
 
-    // Horizontal tile collision
+    // Horizontal tile collision (resolve against first hit column without double-flipping across rows)
     let left = Math.floor(ent.x / T);
     let right = Math.floor((ent.x + ent.w - 0.01) / T);
     let top = Math.floor(ent.y / T);
     let bottom = Math.floor((ent.y + ent.h - 0.01) / T);
 
-    for (let r = top; r <= bottom; r++) {
-      for (let c = left; c <= right; c++) {
-        if (isSolidTile(r, c)) {
-          if (ent.vx > 0) {
-            ent.x = c * T - ent.w;
-            if (isPlayer) ent.vx = 0; else ent.vx = -Math.abs(ent.vx);
-          } else if (ent.vx < 0) {
-            ent.x = (c + 1) * T;
-            if (isPlayer) ent.vx = 0; else ent.vx = Math.abs(ent.vx);
-          }
+    if (vxDir > 0) {
+      let hitCol = -1;
+      for (let c = left; c <= right && hitCol < 0; c++) {
+        for (let r = top; r <= bottom; r++) {
+          if (isSolidTile(r, c)) { hitCol = c; break; }
         }
+      }
+      if (hitCol >= 0) {
+        ent.x = hitCol * T - ent.w;
+        ent.vx = isPlayer ? 0 : -Math.abs(vxDir);
+      }
+    } else if (vxDir < 0) {
+      let hitCol = -1;
+      for (let c = right; c >= left && hitCol < 0; c--) {
+        for (let r = top; r <= bottom; r++) {
+          if (isSolidTile(r, c)) { hitCol = c; break; }
+        }
+      }
+      if (hitCol >= 0) {
+        ent.x = (hitCol + 1) * T;
+        ent.vx = isPlayer ? 0 : Math.abs(vxDir);
       }
     }
 
@@ -896,7 +935,10 @@
             player.invincibleTimer <= 0 && player.hurtKnockbackTimer <= 0) {
           const clawX = en.facing > 0 ? en.x + en.w - 4 : en.x - 36;
           const clawW = 40;
+          const blocked = hasSolidBetween(en.x + en.w / 2, player.x + player.w / 2, en.y + 4, en.y + en.h - 4) ||
+            rectHitsSolid(clawX, en.y + 4, clawW, en.h - 8);
           if (
+            !blocked &&
             player.x < clawX + clawW && player.x + player.w > clawX &&
             player.y < en.y + en.h && player.y + player.h > en.y + 2
           ) {
@@ -910,21 +952,23 @@
           en.kissFired = true;
           const mouthX = en.facing > 0 ? en.x + en.w + 4 : en.x - 24;
           const mouthY = en.y + 14;
-          projectiles.push({
-            kind: "kiss",
-            x: mouthX,
-            y: mouthY,
-            baseY: mouthY,
-            w: 22,
-            h: 20,
-            vx: en.facing * 215,
-            facing: en.facing,
-            age: 0,
-            life: 1.9,
-            trailAccum: 0,
-          });
-          audio.kissBlow();
-          spawnSparkles(mouthX + 10, mouthY + 8, 5, "#FF79B0");
+          if (!rectHitsSolid(mouthX, mouthY, 22, 20)) {
+            projectiles.push({
+              kind: "kiss",
+              x: mouthX,
+              y: mouthY,
+              baseY: mouthY,
+              w: 22,
+              h: 20,
+              vx: en.facing * 215,
+              facing: en.facing,
+              age: 0,
+              life: 1.9,
+              trailAccum: 0,
+            });
+            audio.kissBlow();
+            spawnSparkles(mouthX + 10, mouthY + 8, 5, "#FF79B0");
+          }
         }
       } else {
         en.walkPhase += dt * 7;
@@ -942,14 +986,15 @@
           }
         }
 
-        // Crab proximity trigger for extendo-claw pinch attack
+        // Crab proximity trigger for extendo-claw pinch attack (blocked by pipes/walls)
         if (en.kind === "crab" && en.pinchCooldown <= 0 &&
             player.invincibleTimer <= 0 && player.hurtKnockbackTimer <= 0) {
           const playerCx = player.x + player.w / 2;
           const enemyCx = en.x + en.w / 2;
           const gap = Math.abs(playerCx - enemyCx) - (player.w + en.w) / 2;
           const vertOverlap = player.y + player.h > en.y + 4 && player.y < en.y + en.h;
-          if (gap >= -4 && gap < 34 && vertOverlap) {
+          if (gap >= -4 && gap < 34 && vertOverlap &&
+              !hasSolidBetween(enemyCx, playerCx, en.y + 4, en.y + en.h - 4)) {
             en.facing = playerCx >= enemyCx ? 1 : -1;
             en.vx = en.facing * Math.abs(en.vx);
             en.pinchTimer = 0.50;
@@ -958,14 +1003,15 @@
           }
         }
 
-        // Spy range trigger for seductive blown-kiss projectile attack
+        // Spy range trigger for seductive blown-kiss projectile attack (blocked by pipes/walls)
         if (en.kind === "spy" && en.kissCooldown <= 0 &&
             player.invincibleTimer <= 0 && player.hurtKnockbackTimer <= 0) {
           const playerCx = player.x + player.w / 2;
           const enemyCx = en.x + en.w / 2;
           const gap = Math.abs(playerCx - enemyCx) - (player.w + en.w) / 2;
           const vertDiff = Math.abs((player.y + player.h / 2) - (en.y + en.h / 2));
-          if (gap >= 12 && gap < 270 && vertDiff < 120) {
+          if (gap >= 12 && gap < 270 && vertDiff < 120 &&
+              !hasSolidBetween(enemyCx, playerCx, en.y + 14, en.y + 34)) {
             en.facing = playerCx >= enemyCx ? 1 : -1;
             en.vx = en.facing * Math.abs(en.vx);
             en.kissTimer = 0.56;
@@ -1031,9 +1077,7 @@
           kind: "heart",
         });
       }
-      const pCol = Math.floor((proj.x + proj.w / 2) / level.TILE);
-      const pRow = Math.floor((proj.y + proj.h / 2) / level.TILE);
-      if (proj.life <= 0 || isSolidTile(pRow, pCol)) {
+      if (proj.life <= 0 || rectHitsSolid(proj.x, proj.y, proj.w, proj.h)) {
         spawnSparkles(proj.x + proj.w / 2, proj.y + proj.h / 2, 5, "#FF79B0");
         projectiles.splice(i, 1);
         continue;
