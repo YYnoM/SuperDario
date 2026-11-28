@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Super Dario — 16-Bit Retro Platformer</title>
+  <link rel="stylesheet" href="style.css?v=4" />
+</head>
+<body>
+  <div class="cabinet">
+    <header class="hud-bar">
+      <div id="hud-brand" class="hud-brand">DARI00</div>
+      <div class="hud-stats">
+        <div class="stat"><span id="hud-item-label" class="label">BALLS</span><span id="hud-balls" class="val gold">×1</span></div>
+        <div class="stat"><span class="label">COINS</span><span id="hud-coins" class="val">00</span></div>
+        <div class="stat"><span class="label">SCORE</span><span id="hud-score" class="val">000000</span></div>
+        <div class="stat"><span class="label">TIME</span><span id="hud-time" class="val">300</span></div>
+      </div>
+      <div class="hud-actions">
+        <button id="btn-select" type="button" title="Select Character (C)">👤 换角色</button>
+        <button id="btn-mute" type="button" title="Toggle Sound (M)">🔊 SFX</button>
+        <button id="btn-restart" type="button" title="Restart (R)">↻ RESET</button>
+      </div>
+    </header>
+
+    <main class="screen-wrap">
+      <canvas id="gameCanvas" width="960" height="540"></canvas>
+    </main>
+
+    <footer class="controls-bar">
+      <span><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> 移动</span>
+      <span><kbd>Space</kbd> / <kbd>W</kbd> / <kbd>↑</kbd> 跳跃 / 二段跳</span>
+      <span><kbd>Shift</kbd> 冲刺</span>
+      <span><kbd>C</kbd> 换角色</span>
+      <span><kbd>R</kbd> 重开</span>
+      <span><kbd>M</kbd> 静音</span>
+    </footer>
+  </div>
+
+  <script src="js/audio.js?v=4"></script>
+  <script src="js/level.js?v=4"></script>
+  <script src="js/game.js?v=4"></script>
+</body>
+</html>
