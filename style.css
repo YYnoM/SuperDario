@@ -353,15 +353,20 @@ body.is-touch .touch-controls {
     opacity: 0.82;
   }
 
+  .dpad-group {
+    gap: 12px;
+  }
+
   .touch-dir {
-    width: 71px;
-    height: 66px;
-    font-size: 24px;
+    width: 84px;
+    height: 78px;
+    font-size: 30px;
   }
 
   .touch-jump {
-    min-width: 106px;
-    height: 66px;
-    font-size: 18px;
+    min-width: 128px;
+    height: 78px;
+    padding: 0 22px;
+    font-size: 21px;
   }
 }
