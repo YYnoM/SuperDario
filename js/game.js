@@ -51,8 +51,8 @@
     },
     alice: {
       id: "alice",
-      name: "Alice",
-      hudBrand: "ALICE",
+      name: "Alice Huang",
+      hudBrand: "ALICE HUANG",
       itemLabel: "GPU",
       accent: "#76B900",
       flagKey: "flag_pole_gpu",
@@ -64,19 +64,19 @@
     dario: { x: 68, y: 112, w: 256, h: 244 },
     altman: { x: 352, y: 112, w: 256, h: 244 },
     alice: { x: 636, y: 112, w: 256, h: 244 },
-    stagePills: [
-      { index: 0, label: "1-1", x: 328, y: 372, w: 92, h: 40 },
-      { index: 1, label: "1-2", x: 434, y: 372, w: 92, h: 40 },
-      { index: 2, label: "1-3", x: 540, y: 372, w: 92, h: 40 },
+    diffPills: [
+      { id: "easy", x: 328, y: 372, w: 92, h: 40, accent: "#47F59A" },
+      { id: "normal", x: 434, y: 372, w: 92, h: 40, accent: "#FFD43B" },
+      { id: "hard", x: 540, y: 372, w: 92, h: 40, accent: "#FF5252" },
     ],
     startBtn: { x: 340, y: 432, w: 280, h: 54 },
   };
 
   const ASSET_PATHS = {};
   const GAME_KEYS = [
-    "dario_angry_idle", "dario_angry_run1", "dario_angry_run2", "dario_angry_jump",
-    "dario_glow_idle", "dario_glow_run1", "dario_glow_run2", "dario_glow_jump",
-    "dario_jojo_idle", "dario_jojo_run1", "dario_jojo_run2", "dario_jojo_jump",
+    "dario_angry_idle", "dario_angry_stride", "dario_angry_jump",
+    "dario_glow_idle", "dario_glow_stride", "dario_glow_jump",
+    "dario_jojo_idle", "dario_jojo_stride", "dario_jojo_jump", "sam_stride", "alice_stride",
     "dario_knight_squish", "dario_hurt_knight",
     "dario_eat1", "dario_eat2", "dario_eat_hat1", "dario_eat_hat2", "dario_eat_knight1", "dario_eat_knight2",
     "dario_hurt1", "dario_hurt2", "dario_hurt_hat1", "dario_hurt_hat2",
@@ -88,11 +88,10 @@
     "bg_cloud", "bg_hill", "bg_bush",
   ];
   for (const k of GAME_KEYS) ASSET_PATHS[k] = `assets/game/${k}.png`;
+  for (const k of ["mage_hat", "shooter_curls", "ban_envelope"]) ASSET_PATHS[k] = `assets/game/${k}.png`;
 
   const SAM_ASSETS = {
     sam_idle: "idle.png",
-    sam_run1: "run_1.png",
-    sam_run2: "run_2.png",
     sam_jump: "jump.png",
     sam_collect_ram: "collect_ram.png",
     sam_hurt_air: "hurt_air.png",
@@ -117,8 +116,6 @@
 
   const ALICE_ASSETS = {
     alice_idle: "idle.png",
-    alice_run1: "run_1.png",
-    alice_run2: "run_2.png",
     alice_jump: "jump.png",
     alice_collect_gpu: "collect_gpu.png",
     alice_hurt_air: "hurt_air.png",
@@ -127,12 +124,10 @@
     alice_hover2: "gpu3_rtx5090_hover_2.png",
     alice_flight1: "gpu6_b300_flight_1.png",
     alice_flight2: "gpu6_b300_flight_2.png",
-    alice_death1: "death_1_jacket_ash.png",
-    alice_death2: "death_2_fading.png",
-    alice_death3: "death_3_collapse.png",
-    alice_death4: "death_4_ground.png",
+    alice_dissolve: "jacket_dissolve.png",
   };
   for (const [k, f] of Object.entries(ALICE_ASSETS)) ASSET_PATHS[k] = `assets/sprites/RTX/${f}`;
+  for (let i = 1; i <= 6; i++) ASSET_PATHS[`alice_fall${i}`] = `assets/sprites/RTX/fall_${i}.png`;
 
   const SPY_ASSETS = {
     spy_idle: "idle.png",
@@ -157,6 +152,23 @@
     c.height = sh;
     c.getContext("2d").drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
     return c;
+  }
+
+  const strideFrameCount = 12;
+  const dissolveDuration = 1.1;
+  const animationFrames = {};
+
+  function unpackAnimation(key, columns, rows) {
+    const sheet = assets[key];
+    if (!sheet.naturalWidth) return;
+    const w = sheet.width / columns, h = sheet.height / rows;
+    animationFrames[key] = Array.from({ length: columns * rows }, (_, i) =>
+      makeOffscreenCrop(sheet, i % columns * w, Math.floor(i / columns) * h, w, h));
+  }
+
+  function strideImage(prefix) {
+    const index = Math.floor(player.walkAnim * strideFrameCount) % strideFrameCount;
+    return animationFrames[prefix + "_stride"]?.[index] || assets[prefix + "_idle"];
   }
 
   function stripSkyFringe(c) {
@@ -217,6 +229,7 @@
   const canvasJumpPointers = new Set();
   let jumpPressed = false;
   let selectedChar = "dario";
+  let selectedDifficulty = "normal";
   let hoverTarget = null;
 
   function isTouchDevice() {
@@ -255,6 +268,7 @@
   }
 
   function openCharacterSelect() {
+    currentLevelIndex = 0;
     resetLevelState();
     gameState = "title";
   }
@@ -262,16 +276,18 @@
   function selectCharacter(id) {
     if (selectedChar !== id) {
       selectedChar = id;
+      currentLevelIndex = 0;
       audio.bump();
       resetLevelState();
       gameState = "title";
     }
   }
 
-  function selectStage(idx) {
-    const next = Math.max(0, Math.min(TOTAL_LEVELS - 1, idx | 0));
-    if (currentLevelIndex !== next) {
-      currentLevelIndex = next;
+  function selectDifficulty(diff) {
+    const next = diff === "easy" || diff === "hard" ? diff : "normal";
+    if (selectedDifficulty !== next) {
+      selectedDifficulty = next;
+      currentLevelIndex = 0;
       audio.bump();
       resetLevelState();
       gameState = "title";
@@ -293,13 +309,13 @@
           const idx = CHAR_ORDER.indexOf(selectedChar);
           selectCharacter(CHAR_ORDER[(idx + 1) % CHAR_ORDER.length]);
         } else if (code === "Digit1" || code === "Numpad1") {
-          selectStage(0);
+          selectDifficulty("easy");
         } else if (code === "Digit2" || code === "Numpad2") {
-          selectStage(1);
+          selectDifficulty("normal");
         } else if (code === "Digit3" || code === "Numpad3") {
-          selectStage(2);
+          selectDifficulty("hard");
         } else if (code === "Enter" || code === "Space") {
-          startNewGame();
+          startNewGame(0);
         }
       } else if (gameState === "stageClear" && (code === "Space" || code === "Enter") && stateTimer > 0.7) {
         startNextStage();
@@ -411,7 +427,7 @@
       e.preventDefault();
       audio.unlock();
       if (gameState === "title") {
-        startNewGame();
+        startNewGame(0);
         return;
       }
       if (gameState === "stageClear" && stateTimer > 0.7) {
@@ -487,8 +503,8 @@
       if (pointInRect(pt, SELECT_CARDS[id])) { hoverTarget = id; break; }
     }
     if (!hoverTarget) {
-      for (const pill of SELECT_CARDS.stagePills) {
-        if (pointInRect(pt, pill)) { hoverTarget = "stage" + pill.index; break; }
+      for (const pill of SELECT_CARDS.diffPills) {
+        if (pointInRect(pt, pill)) { hoverTarget = "diff_" + pill.id; break; }
       }
     }
     if (!hoverTarget && pointInRect(pt, SELECT_CARDS.startBtn)) hoverTarget = "start";
@@ -501,19 +517,19 @@
     const pt = getCanvasPos(e);
     for (const id of CHAR_ORDER) {
       if (pointInRect(pt, SELECT_CARDS[id])) {
-        if (selectedChar === id) startNewGame();
+        if (selectedChar === id) startNewGame(0);
         else selectCharacter(id);
         return;
       }
     }
-    for (const pill of SELECT_CARDS.stagePills) {
+    for (const pill of SELECT_CARDS.diffPills) {
       if (pointInRect(pt, pill)) {
-        selectStage(pill.index);
+        selectDifficulty(pill.id);
         return;
       }
     }
     if (pointInRect(pt, SELECT_CARDS.startBtn)) {
-      startNewGame();
+      startNewGame(0);
     }
   });
 
@@ -587,6 +603,7 @@
 
   let player = null;
   let projectiles = [];
+  let activeSiphons = [];
   let particles = [];
   let popups = [];
   let blockBounces = [];
@@ -595,7 +612,7 @@
   function resetLevelState(options = {}) {
     const keepProgress = Boolean(options.keepProgress);
     const prevBalls = player ? player.balls : 1;
-    level = window.buildSuperDarioLevel(selectedChar, currentLevelIndex);
+    level = window.buildSuperDarioLevel(selectedChar, currentLevelIndex, selectedDifficulty);
     cameraX = 0;
     shakeTimer = 0;
     shakeMag = 0;
@@ -606,6 +623,7 @@
       coinCount = 0;
     }
     projectiles = [];
+    activeSiphons = [];
     particles = [];
     popups = [];
     blockBounces = [];
@@ -614,7 +632,8 @@
     flagSlideY = 76;
     flagSliding = false;
 
-    const startBalls = keepProgress ? Math.max(1, prevBalls) : 1;
+    const defaultBalls = level.startBalls || 1;
+    const startBalls = keepProgress ? Math.max(defaultBalls, prevBalls) : defaultBalls;
     player = {
       x: 3 * level.TILE,
       y: 13 * level.TILE - 84,
@@ -627,14 +646,17 @@
       jumpsUsed: 0,
       coyoteTimer: 0,
       balls: startBalls,
-      hasEatenOnce: keepProgress && startBalls >= 2,
+      hasEatenOnce: keepProgress ? startBalls >= 2 : startBalls >= 2,
       eatingTimer: 0,
       hurtKnockbackTimer: 0,
       invincibleTimer: 0,
+      gpuDrainTimer: 0,
       dead: false,
       cryTimer: 0,
       tearEmitAccum: 0,
       mountedAtHit: false,
+      eggStretch: 0,
+      eggStretchSpeed: 0,
       walkAnim: 0,
       poleSliding: false,
       poleTargetY: 0,
@@ -761,7 +783,84 @@
     if (r < 0) return false;
     if (r >= level.ROWS) return false;
     const t = level.grid[r][c];
-    return t === "G" || t === "B" || t === "?" || t === "E" || t === "U" || t === "P";
+    return (
+      t === "G" || t === "B" || t === "?" || t === "E" || t === "U" ||
+      t === "P" || t === "F" || t === "T" || t === "K"
+    );
+  }
+
+  function spawnSurpriseEnemy(bx, by, dir, vy, speedMul = 1) {
+    const speed = Math.round((selectedDifficulty === "hard" ? 165 : 135) * (level.enemySpeedScale || 1) * speedMul);
+    if (selectedChar === "altman") {
+      level.enemies.push({
+        kind: "crab",
+        isElite: false,
+        hp: 1,
+        maxHp: 1,
+        x: bx,
+        y: by - 38,
+        w: 44,
+        h: 34,
+        vx: dir * speed,
+        vy,
+        alive: true,
+        squishTimer: 0,
+        pinchTimer: 0,
+        pinchCooldown: 0.4,
+        pinchHitDone: false,
+        facing: dir,
+        walkPhase: 0,
+      });
+    } else if (selectedChar === "alice") {
+      level.enemies.push({
+        kind: "spy",
+        isElite: false,
+        hp: 1,
+        maxHp: 1,
+        x: bx + 2,
+        y: by - 58,
+        w: 36,
+        h: 58,
+        vx: dir * speed,
+        vy,
+        alive: true,
+        squishTimer: 0,
+        kissTimer: 0,
+        kissCooldown: 1.0,
+        kissFired: false,
+        facing: dir,
+        walkPhase: 0,
+      });
+    } else {
+      level.enemies.push({
+        kind: "mini_whale",
+        isElite: false,
+        hp: 1,
+        maxHp: 1,
+        x: bx + 4,
+        y: by - 32,
+        w: 32,
+        h: 32,
+        vx: dir * speed,
+        vy,
+        alive: true,
+        squishTimer: 0,
+        headbuttTimer: 0,
+        hopTimer: 0.9,
+        facing: dir,
+        walkPhase: 0,
+      });
+    }
+  }
+
+  function spawnTrollBlockEnemy(bx, by) {
+    if (selectedDifficulty === "hard") {
+      spawnSurpriseEnemy(bx, by, -1, -260, 1.05);
+      spawnSurpriseEnemy(bx, by, 1, -300, 1.05);
+      return;
+    }
+    const dir = (player.x + player.w / 2 >= bx + 20) ? 1 : -1;
+    spawnSurpriseEnemy(bx, by, dir, -255, 1.0);
   }
 
   function triggerBlockHit(r, c) {
@@ -793,6 +892,13 @@
         addPopup(bx + 12, by - 14, "+100", "#FFD43B");
         spawnSparkles(bx + level.TILE / 2, by - 10, 6, "#FFD43B");
       }
+    } else if (t === "T") {
+      level.grid[r][c] = "K";
+      blockBounces.push({ r, c, t: 0.2 });
+      audio.trollBonk();
+      addPopup(bx + 20, by - 14, i18n.t("popupScam"), "#FF5252");
+      spawnSparkles(bx + 20, by, 10, "#FF5252");
+      spawnTrollBlockEnemy(bx, by);
     } else if (t === "B") {
       if (player.balls >= 2) {
         level.grid[r][c] = ".";
@@ -877,6 +983,29 @@
     top = Math.floor(ent.y / T);
     bottom = Math.floor((ent.y + ent.h - 0.01) / T);
 
+    // Hidden Kaizo troll blocks ('H'): reveal & bonk when player headbutts from underneath
+    if (isPlayer && ent.vy < 0 && top >= 0 && top < level.ROWS) {
+      const midCol = Math.floor((ent.x + ent.w * 0.5) / T);
+      const checkCols = [midCol];
+      for (let c = left; c <= right; c++) {
+        if (c !== midCol) checkCols.push(c);
+      }
+      for (const c of checkCols) {
+        if (c >= 0 && c < level.COLS && level.grid[top][c] === "H") {
+          level.grid[top][c] = "K";
+          ent.y = (top + 1) * T;
+          ent.vy = 90;
+          blockBounces.push({ r: top, c, t: 0.2 });
+          audio.trollBonk();
+          addPopup(c * T + 20, top * T - 10, i18n.t("popupGotcha"), "#FF6B6B");
+          spawnSparkles(c * T + 20, top * T + 20, 10, "#FF6B6B");
+          break;
+        }
+      }
+      top = Math.floor(ent.y / T);
+      bottom = Math.floor((ent.y + ent.h - 0.01) / T);
+    }
+
     for (let r = top; r <= bottom; r++) {
       for (let c = left; c <= right; c++) {
         if (isSolidTile(r, c)) {
@@ -897,6 +1026,25 @@
         }
       }
     }
+
+    // Trigger crumbling fake ground ('F') when player stands on it
+    if (isPlayer && ent.grounded && level.crumblingTiles) {
+      const footRow = Math.floor((ent.y + ent.h + 1) / T);
+      if (footRow >= 0 && footRow < level.ROWS) {
+        const fLeft = Math.floor(ent.x / T);
+        const fRight = Math.floor((ent.x + ent.w - 0.01) / T);
+        const maxDur = selectedDifficulty === "hard" ? 0.14 : 0.26;
+        for (let c = fLeft; c <= fRight; c++) {
+          if (c >= 0 && c < level.COLS && level.grid[footRow][c] === "F") {
+            const exists = level.crumblingTiles.some((ct) => ct.r === footRow && ct.c === c);
+            if (!exists) {
+              level.crumblingTiles.push({ r: footRow, c, timer: maxDur, maxTimer: maxDur });
+              audio.crumble();
+            }
+          }
+        }
+      }
+    }
   }
 
   function triggerDeath() {
@@ -905,6 +1053,7 @@
     player.eatingTimer = 0;
     player.hurtKnockbackTimer = 0;
     player.invincibleTimer = 0;
+    player.gpuDrainTimer = 0;
     player.vx = 0;
     player.vy = 0;
     const tile = level.TILE;
@@ -935,14 +1084,14 @@
   function damagePlayer(enemy) {
     const dir = player.x + player.w / 2 >= enemy.x + (enemy.w || 0) / 2 ? 1 : -1;
     if (enemy.facing !== undefined) enemy.facing = dir;
-    if (enemy.kind === "crab") {
+    if (enemy.kind === "crab" || enemy.kind === "crab_shooter" || enemy.kind === "ban_mail") {
       audio.crabPinch();
-    } else if (enemy.kind === "spy" || enemy.kind === "kiss") {
+    } else if (enemy.kind === "spy" || enemy.kind === "elite_spy" || enemy.kind === "kiss") {
       audio.kissHit();
       for (let i = 0; i < 5; i++) spawnHeart(player.x + player.w / 2, player.y + 18);
       spawnSparkles(player.x + player.w / 2, player.y + player.h * 0.45, 10, "#FF69B4");
     } else {
-      enemy.headbuttTimer = 0.38;
+      if (enemy.kind === "whale" || enemy.kind === "mini_whale") enemy.headbuttTimer = 0.38;
       audio.headbuttHurt();
     }
 
@@ -962,7 +1111,7 @@
       player.facing = dir;
       player.x = Math.max(0, Math.min(level.width - player.w, player.x + dir * 36));
       const col = Math.floor((player.x + player.w / 2) / T);
-      if (level.grid[13][col] === ".") {
+      if (level.grid[13][col] === "." || level.grid[13][col] === "F") {
         let bestCol = col;
         for (let d = 1; d < 8; d++) {
           if (col - d >= 0 && level.grid[13][col - d] === "G") { bestCol = col - d; break; }
@@ -974,9 +1123,9 @@
       player.vy = 0;
       triggerDeath();
     } else {
-      // Hurt knockback + ~2s blinking translucent invincibility
+      // Hurt knockback + blinking translucent invincibility (shorter in Hard mode)
       player.hurtKnockbackTimer = 0.56;
-      player.invincibleTimer = 2.05;
+      player.invincibleTimer = selectedDifficulty === "hard" ? 1.55 : 2.05;
       player.eatingTimer = 0;
       player.vx = dir * 280;
       player.vy = -370;
@@ -1031,14 +1180,9 @@
       if (player.y + player.h >= player.cryGroundY) {
         player.vy = 0;
         player.cryTimer += dt;
-        if (player.cryTimer >= fallAnticipation) {
+        if (selectedChar !== "alice" && player.cryTimer >= fallAnticipation) {
           player.tearEmitAccum += dt;
-          if (selectedChar === "alice") {
-            if (player.cryTimer < fallAnticipation + 1.2 && player.tearEmitAccum >= 0.08) {
-              player.tearEmitAccum = 0;
-              spawnSparkles(player.x + player.w / 2, player.cryGroundY - 36, 3, "#363840");
-            }
-          } else if (player.tearEmitAccum >= 0.065) {
+          if (player.tearEmitAccum >= 0.065) {
             player.tearEmitAccum = 0;
             emitTears(player.x + player.w * 0.55, player.cryGroundY);
           }
@@ -1105,6 +1249,7 @@
     }
 
     // Player timers
+    activeSiphons = [];
     if (player.eatingTimer > 0) {
       player.eatingTimer = Math.max(0, player.eatingTimer - dt);
       if (selectedChar === "dario" && Math.random() < dt * 7) {
@@ -1117,12 +1262,18 @@
     if (player.invincibleTimer > 0) {
       player.invincibleTimer = Math.max(0, player.invincibleTimer - dt);
     }
+    if (player.gpuDrainTimer > 0) {
+      player.gpuDrainTimer = Math.max(0, player.gpuDrainTimer - dt);
+    }
 
     const isKnight = player.balls >= 6;
     const sprinting = keys["ShiftLeft"] || keys["ShiftRight"];
-    const baseSpeed = isKnight ? (sprinting ? 395 : 325) : (sprinting ? 290 : 235);
-    const jumpVel = isKnight ? -790 : -690;
-    const doubleJumpVel = isKnight ? -710 : -610;
+    const drained = player.gpuDrainTimer > 0;
+    const speedMul = drained ? 0.52 : 1;
+    const jumpMul = drained ? 0.74 : 1;
+    const baseSpeed = Math.round((isKnight ? (sprinting ? 395 : 325) : (sprinting ? 290 : 235)) * speedMul);
+    const jumpVel = Math.round((isKnight ? -790 : -690) * jumpMul);
+    const doubleJumpVel = Math.round((isKnight ? -710 : -610) * jumpMul);
 
     if (player.grounded) {
       player.jumpsUsed = 0;
@@ -1139,7 +1290,6 @@
       if (moveDir !== 0) {
         player.facing = moveDir;
         player.vx += (moveDir * baseSpeed - player.vx) * Math.min(1, dt * 14);
-        player.walkAnim += dt * (isKnight ? 10 : 9);
       } else {
         player.vx *= Math.pow(0.0008, dt);
         if (Math.abs(player.vx) < 8) player.vx = 0;
@@ -1151,11 +1301,13 @@
           player.grounded = false;
           player.coyoteTimer = 0;
           player.jumpsUsed = 1;
+          if (isKnight && selectedChar === "dario") player.eggStretchSpeed = 3.4;
           audio.jump(isKnight);
           if (isKnight) spawnSparkles(player.x + player.w / 2, player.y + player.h, 6, "#FFE866");
         } else if (player.jumpsUsed < 2) {
           player.vy = doubleJumpVel;
           player.jumpsUsed = 2;
+          if (isKnight && selectedChar === "dario") player.eggStretchSpeed = 2.8;
           audio.doubleJump(isKnight);
           spawnSparkles(player.x + player.w / 2, player.y + player.h, 7, isKnight ? "#FFE866" : "#FFFFFF");
         }
@@ -1168,7 +1320,26 @@
     jumpPressed = false;
 
     player.vy = Math.min(920, player.vy + GRAVITY * dt);
+    const airborne = !player.grounded;
+    const impactSpeed = player.vy;
+    const previousX = player.x;
     moveAndCollideRect(player, dt, true);
+    // One full gait cycle covers the distance from one footfall to the next on the same foot.
+    if (player.grounded) player.walkAnim = (player.walkAnim + Math.abs(player.x - previousX) / 88) % 1;
+    if (selectedChar === "dario" && isKnight) {
+      if (airborne && player.grounded) player.eggStretchSpeed = -Math.min(6, impactSpeed / 110);
+      const target = player.grounded ? 0 : Math.min(0.13, Math.abs(player.vy) / 5500);
+      // Small integration steps keep the landing rebound consistent at low frame rates.
+      const steps = Math.max(1, Math.ceil(dt * 120));
+      const h = dt / steps;
+      for (let i = 0; i < steps; i++) {
+        player.eggStretchSpeed += ((target - player.eggStretch) * 350 - player.eggStretchSpeed * 14) * h;
+        player.eggStretch += player.eggStretchSpeed * h;
+      }
+    } else {
+      player.eggStretch = 0;
+      player.eggStretchSpeed = 0;
+    }
 
     // Pit fall check
     if (player.y > VIEW_H + 40) {
@@ -1244,7 +1415,132 @@
       }
     }
 
-    // Update Enemies (Whales for Dari00, Crabs for Ram Altman, Spies for Alice)
+    // Update crumbling fake ground ('F')
+    if (level.crumblingTiles) {
+      for (let i = level.crumblingTiles.length - 1; i >= 0; i--) {
+        const ct = level.crumblingTiles[i];
+        ct.timer -= dt;
+        if (ct.timer <= 0) {
+          if (level.grid[ct.r][ct.c] === "F") {
+            level.grid[ct.r][ct.c] = ".";
+            for (let r = ct.r + 1; r < level.ROWS; r++) {
+              if (level.grid[r][ct.c] === "F" || level.grid[r][ct.c] === "G") {
+                level.grid[r][ct.c] = ".";
+              }
+            }
+            spawnSparkles(ct.c * level.TILE + 20, ct.r * level.TILE + 12, 8, "#8B5A2B");
+          }
+          level.crumblingTiles.splice(i, 1);
+        }
+      }
+    }
+
+    // Update dynamic Cat Mario traps (spikes, falling blocks, pipe ambushes, fake items)
+    if (level.traps) {
+      const playerCx = player.x + player.w / 2;
+      const isHard = selectedDifficulty === "hard";
+      for (const tr of level.traps) {
+        if (tr.kind === "spike") {
+          if (tr.cooldown > 0) tr.cooldown = Math.max(0, tr.cooldown - dt);
+          if (tr.state === "hidden") {
+            const spikeDist = isHard ? 88 : 72;
+            if (tr.cooldown <= 0 && Math.abs(playerCx - (tr.x + tr.w / 2)) < spikeDist &&
+                player.y + player.h > 10 * level.TILE) {
+              tr.state = "extended";
+              tr.timer = 1.6;
+              audio.spikePop();
+              spawnSparkles(tr.x + tr.w / 2, tr.y - 10, 6, "#E2E8F0");
+            }
+          } else if (tr.state === "extended") {
+            tr.timer -= dt;
+            if (
+              player.invincibleTimer <= 0 && player.hurtKnockbackTimer <= 0 &&
+              player.x < tr.x + tr.w - 4 && player.x + player.w > tr.x + 4 &&
+              player.y < tr.y && player.y + player.h > tr.y - tr.h + 4
+            ) {
+              damagePlayer(tr);
+              if (gameState === "lose") return;
+            }
+            if (tr.timer <= 0) {
+              tr.state = "hidden";
+              tr.cooldown = isHard ? 1.4 : 2.0;
+            }
+          }
+        } else if (tr.kind === "falling_block") {
+          if (tr.state === "armed") {
+            const fallDist = isHard ? 74 : 54;
+            if (Math.abs(playerCx - (tr.x + tr.w / 2)) < fallDist && player.y > 0) {
+              tr.state = "falling";
+              tr.vy = isHard ? 280 : 180;
+              tr.triggered = true;
+              audio.trollBonk();
+              addPopup(tr.x + 20, 48, i18n.t("popupTrap"), "#FF5252");
+            }
+          } else if (tr.state === "falling") {
+            const fallGrav = isHard ? 1950 : 1550;
+            const fallMax = isHard ? 980 : 880;
+            tr.vy = Math.min(fallMax, tr.vy + fallGrav * dt);
+            tr.y += tr.vy * dt;
+            if (
+              player.invincibleTimer <= 0 && player.hurtKnockbackTimer <= 0 &&
+              player.x < tr.x + tr.w - 3 && player.x + player.w > tr.x + 3 &&
+              player.y < tr.y + tr.h && player.y + player.h > tr.y
+            ) {
+              tr.state = "broken";
+              spawnSparkles(tr.x + tr.w / 2, tr.y + tr.h / 2, 12, "#7C8AA6");
+              damagePlayer(tr);
+              if (gameState === "lose") return;
+            } else if (tr.y + tr.h >= 13 * level.TILE || rectHitsSolid(tr.x + 4, tr.y + 4, tr.w - 8, tr.h - 4)) {
+              tr.state = "broken";
+              shakeTimer = Math.max(shakeTimer, 0.14);
+              shakeMag = Math.max(shakeMag, 5);
+              audio.brickBreak();
+              spawnSparkles(tr.x + tr.w / 2, tr.y + tr.h / 2, 12, "#7C8AA6");
+            }
+          }
+        } else if (tr.kind === "pipe_ambush") {
+          if (tr.state === "armed") {
+            if (Math.abs(playerCx - tr.x) < 120) {
+              tr.state = "warning";
+              tr.warnTimer = 0.30;
+            }
+          } else if (tr.state === "warning") {
+            tr.warnTimer -= dt;
+            if (tr.warnTimer <= 0) {
+              tr.state = "fired";
+              audio.spikePop();
+              addPopup(tr.x, tr.y - 24, i18n.t("popupAmbush"), "#FF4757");
+              spawnSparkles(tr.x, tr.y, 10, "#FF4757");
+              const dir = playerCx >= tr.x ? 1 : -1;
+              spawnSurpriseEnemy(tr.x - 16, tr.y, dir, -520, 1.12);
+            }
+          }
+        } else if (tr.kind === "fake_item" && tr.active) {
+          tr.bob += dt * 5;
+          if (
+            player.invincibleTimer <= 0 && player.hurtKnockbackTimer <= 0 &&
+            player.x < tr.x + tr.w && player.x + player.w > tr.x &&
+            player.y < tr.y + tr.h && player.y + player.h > tr.y
+          ) {
+            tr.active = false;
+            audio.trollBonk();
+            addPopup(tr.x + 16, tr.y - 14, i18n.t("popupFakeLoot"), "#FF4757");
+            spawnSparkles(tr.x + 17, tr.y + 19, 14, "#FF4757");
+            damagePlayer(tr);
+            if (gameState === "lose") return;
+          }
+        }
+      }
+    }
+
+    // Update Enemies & Elites
+    const miniCap = selectedDifficulty === "hard" ? 9 : 6;
+    const perMageCap = selectedDifficulty === "hard" ? 3 : 2;
+    let totalMiniWhales = 0;
+    for (const e of level.enemies) {
+      if (e.alive && e.kind === "mini_whale") totalMiniWhales++;
+    }
+
     for (let i = level.enemies.length - 1; i >= 0; i--) {
       const en = level.enemies[i];
       if (!en.alive) {
@@ -1252,19 +1548,37 @@
         if (en.squishTimer <= 0) level.enemies.splice(i, 1);
         continue;
       }
+      if (en.stunTimer > 0) en.stunTimer = Math.max(0, en.stunTimer - dt);
       if (en.kind === "crab") {
         if (en.pinchCooldown > 0) en.pinchCooldown = Math.max(0, en.pinchCooldown - dt);
         if (en.pinchTimer > 0) en.pinchTimer = Math.max(0, en.pinchTimer - dt);
-      } else if (en.kind === "spy") {
+      } else if (en.kind === "crab_shooter") {
+        if (en.shootCooldown > 0) en.shootCooldown = Math.max(0, en.shootCooldown - dt);
+        if (en.shootTimer > 0) en.shootTimer = Math.max(0, en.shootTimer - dt);
+      } else if (en.kind === "whale_mage") {
+        if (en.castCooldown > 0) en.castCooldown = Math.max(0, en.castCooldown - dt);
+        if (en.castTimer > 0) en.castTimer = Math.max(0, en.castTimer - dt);
+      } else if (en.kind === "spy" || en.kind === "elite_spy") {
         if (en.kissCooldown > 0) en.kissCooldown = Math.max(0, en.kissCooldown - dt);
         if (en.kissTimer > 0) en.kissTimer = Math.max(0, en.kissTimer - dt);
+        if (en.kind === "elite_spy") {
+          en.siphoning = false;
+          if (en.siphonTickAccum > 0) en.siphonTickAccum = Math.max(0, en.siphonTickAccum - dt);
+        }
       } else if (en.headbuttTimer > 0) {
         en.headbuttTimer = Math.max(0, en.headbuttTimer - dt);
       }
+
       // Only activate within reasonable distance of camera
       if (en.x < cameraX - 240 || en.x > cameraX + VIEW_W + 240) continue;
 
-      if (en.kind === "crab" && en.pinchTimer > 0) {
+      if (en.stunTimer > 0) {
+        en.vy = Math.min(720, en.vy + GRAVITY * dt);
+        const savedVx = en.vx;
+        en.vx = 0;
+        moveAndCollideRect(en, dt, false);
+        en.vx = savedVx;
+      } else if (en.kind === "crab" && en.pinchTimer > 0) {
         if (en.pinchTimer >= 0.14 && en.pinchTimer <= 0.36 && !en.pinchHitDone &&
             player.invincibleTimer <= 0 && player.hurtKnockbackTimer <= 0) {
           const clawX = en.facing > 0 ? en.x + en.w - 4 : en.x - 36;
@@ -1281,7 +1595,70 @@
             if (gameState === "lose") return;
           }
         }
-      } else if (en.kind === "spy" && en.kissTimer > 0) {
+      } else if (en.kind === "crab_shooter" && en.shootTimer > 0) {
+        const shouldFire =
+          !en.shootFired &&
+          ((en.burstLeft >= 3 && en.shootTimer <= 0.56) ||
+           (en.burstLeft === 2 && en.shootTimer <= 0.36) ||
+           (en.burstLeft <= 1 && en.shootTimer <= 0.16));
+        if (shouldFire) {
+          const mailX = en.facing > 0 ? en.x + en.w + 2 : en.x - 32;
+          const mailY = en.y + 10;
+          if (!rectHitsSolid(mailX, mailY, 30, 20)) {
+            projectiles.push({
+              kind: "ban_mail",
+              x: mailX,
+              y: mailY,
+              baseY: mailY,
+              w: 30,
+              h: 20,
+              vx: en.facing * (selectedDifficulty === "hard" ? 325 : 245),
+              facing: en.facing,
+              age: 0,
+              life: 2.2,
+              trailAccum: 0,
+            });
+            audio.banMailFire();
+            spawnSparkles(mailX + 14, mailY + 10, 6, "#FF4757");
+          }
+          if (en.burstLeft > 1) {
+            en.burstLeft--;
+          } else {
+            en.shootFired = true;
+          }
+        }
+      } else if (en.kind === "whale_mage" && en.castTimer > 0) {
+        if (en.castTimer <= 0.25 && !en.castFired) {
+          en.castFired = true;
+          const spawnX = en.facing > 0 ? en.x + en.w + 6 : en.x - 38;
+          const spawnY = en.y + en.h - 36;
+          if (totalMiniWhales < miniCap && !rectHitsSolid(spawnX, spawnY, 32, 32)) {
+            totalMiniWhales++;
+            en.summonCount = (en.summonCount || 0) + 1;
+            level.enemies.push({
+              kind: "mini_whale",
+              isElite: false,
+              hp: 1,
+              maxHp: 1,
+              x: spawnX,
+              y: spawnY,
+              w: 32,
+              h: 32,
+              vx: en.facing * Math.round(125 * (selectedDifficulty === "hard" ? 1.22 : 1)),
+              vy: -240,
+              alive: true,
+              squishTimer: 0,
+              headbuttTimer: 0,
+              hopTimer: 0.9,
+              facing: en.facing,
+              walkPhase: 0,
+              summonedBy: en,
+            });
+            audio.mageCast();
+            spawnSparkles(spawnX + 16, spawnY + 16, 12, "#C084FC");
+          }
+        }
+      } else if ((en.kind === "spy" || en.kind === "elite_spy") && en.kissTimer > 0) {
         if (en.kissTimer <= 0.36 && !en.kissFired) {
           en.kissFired = true;
           const mouthX = en.facing > 0 ? en.x + en.w + 4 : en.x - 24;
@@ -1305,26 +1682,108 @@
           }
         }
       } else {
+        const playerCx = player.x + player.w / 2;
+        const enemyCx = en.x + en.w / 2;
+
+        // Elite Spy GPU Siphon beam (slows & lowers jump without stealing GPUs!)
+        let moveScale = 1;
+        if (en.kind === "elite_spy") {
+          const distX = Math.abs(playerCx - enemyCx);
+          const vertDiff = Math.abs((player.y + player.h / 2) - (en.y + en.h / 2));
+          const maxRange = selectedDifficulty === "hard" ? 380 : 290;
+          if (distX < maxRange && vertDiff < 140 &&
+              !hasSolidBetween(enemyCx, playerCx, en.y + 18, player.y + player.h * 0.45)) {
+            en.facing = playerCx >= enemyCx ? 1 : -1;
+            en.vx = en.facing * Math.abs(en.vx);
+            moveScale = 0.45;
+            en.siphoning = true;
+            const prevDrain = player.gpuDrainTimer;
+            player.gpuDrainTimer = Math.max(player.gpuDrainTimer, selectedDifficulty === "hard" ? 3.2 : 2.0);
+            if (prevDrain <= 0) {
+              addPopup(playerCx, player.y - 24, i18n.t("popupGpuDrain"), "#76B900");
+            }
+            activeSiphons.push({
+              x1: playerCx,
+              y1: player.y + player.h * 0.42,
+              x2: enemyCx,
+              y2: en.y + 26,
+            });
+            if (en.siphonTickAccum <= 0) {
+              en.siphonTickAccum = 0.35;
+              audio.siphonTick();
+              spawnSparkles(
+                playerCx + (enemyCx - playerCx) * 0.35,
+                player.y + player.h * 0.42,
+                5,
+                Math.random() < 0.5 ? "#76B900" : "#FF4D94"
+              );
+            }
+          }
+        }
+
         en.walkPhase += dt * 7;
         en.vy = Math.min(720, en.vy + GRAVITY * dt);
-        const prevVx = en.vx;
+        const origVx = en.vx;
+        en.vx = origVx * moveScale;
+        const scaledVx = en.vx;
         moveAndCollideRect(en, dt, false);
-        if (en.vx !== prevVx) en.facing = en.vx >= 0 ? 1 : -1;
+        if (en.vx !== scaledVx) {
+          en.facing = en.vx >= 0 ? 1 : -1;
+          en.vx = en.facing * Math.abs(origVx);
+        } else {
+          en.vx = origVx;
+        }
 
-        // Turn around before walking into a pit
+        // Aggressive mini-whale hops in Hard mode
+        if (en.kind === "mini_whale" && selectedDifficulty === "hard" && en.grounded) {
+          en.hopTimer = (en.hopTimer !== undefined ? en.hopTimer : 0.9) - dt;
+          if (en.hopTimer <= 0) {
+            en.vy = -290;
+            en.grounded = false;
+            en.hopTimer = 1.25;
+          }
+        }
+
+        // Turn around before walking into a pit or crumbling tile
         if (en.grounded) {
           const aheadCol = Math.floor((en.x + (en.vx > 0 ? en.w + 4 : -4)) / level.TILE);
-          if (aheadCol >= 0 && aheadCol < level.COLS && !isSolidTile(13, aheadCol)) {
+          if (aheadCol >= 0 && aheadCol < level.COLS && (!isSolidTile(13, aheadCol) || level.grid[13][aheadCol] === "F")) {
             en.vx = -en.vx;
             en.facing = en.vx >= 0 ? 1 : -1;
+          }
+        }
+
+        // Whale Mage summon trigger
+        if (en.kind === "whale_mage" && en.castCooldown <= 0 && totalMiniWhales < miniCap && (en.summonCount || 0) < perMageCap) {
+          const distX = Math.abs(playerCx - enemyCx);
+          if (distX < 430) {
+            en.facing = playerCx >= enemyCx ? 1 : -1;
+            en.vx = en.facing * Math.abs(en.vx);
+            en.castTimer = 0.68;
+            en.castCooldown = selectedDifficulty === "hard" ? 2.0 : 3.6;
+            en.castFired = false;
+          }
+        }
+
+        // Crab Shooter ban-mail fire trigger
+        if (en.kind === "crab_shooter" && en.shootCooldown <= 0 &&
+            player.invincibleTimer <= 0 && player.hurtKnockbackTimer <= 0) {
+          const gap = Math.abs(playerCx - enemyCx) - (player.w + en.w) / 2;
+          const vertDiff = Math.abs((player.y + player.h / 2) - (en.y + en.h / 2));
+          if (gap >= 10 && gap < 460 && vertDiff < 140 &&
+              !hasSolidBetween(enemyCx, playerCx, en.y + 8, en.y + en.h - 8)) {
+            en.facing = playerCx >= enemyCx ? 1 : -1;
+            en.vx = en.facing * Math.abs(en.vx);
+            en.shootTimer = selectedDifficulty === "hard" ? 0.72 : 0.56;
+            en.shootCooldown = selectedDifficulty === "hard" ? 1.55 : 2.65;
+            en.shootFired = false;
+            en.burstLeft = selectedDifficulty === "hard" ? 3 : 1;
           }
         }
 
         // Crab proximity trigger for extendo-claw pinch attack (blocked by pipes/walls)
         if (en.kind === "crab" && en.pinchCooldown <= 0 &&
             player.invincibleTimer <= 0 && player.hurtKnockbackTimer <= 0) {
-          const playerCx = player.x + player.w / 2;
-          const enemyCx = en.x + en.w / 2;
           const gap = Math.abs(playerCx - enemyCx) - (player.w + en.w) / 2;
           const vertOverlap = player.y + player.h > en.y + 4 && player.y < en.y + en.h;
           if (gap >= -4 && gap < 34 && vertOverlap &&
@@ -1337,19 +1796,18 @@
           }
         }
 
-        // Spy range trigger for seductive blown-kiss projectile attack (blocked by pipes/walls)
-        if (en.kind === "spy" && en.kissCooldown <= 0 &&
+        // Spy / Elite Spy blown-kiss trigger (in Hard mode Elite Spy can also kiss between siphons)
+        if ((en.kind === "spy" || (en.kind === "elite_spy" && (!en.siphoning || selectedDifficulty === "hard"))) && en.kissCooldown <= 0 &&
             player.invincibleTimer <= 0 && player.hurtKnockbackTimer <= 0) {
-          const playerCx = player.x + player.w / 2;
-          const enemyCx = en.x + en.w / 2;
           const gap = Math.abs(playerCx - enemyCx) - (player.w + en.w) / 2;
           const vertDiff = Math.abs((player.y + player.h / 2) - (en.y + en.h / 2));
-          if (gap >= 12 && gap < 270 && vertDiff < 120 &&
+          const maxKissRange = en.kind === "elite_spy" ? 380 : 270;
+          if (gap >= 12 && gap < maxKissRange && vertDiff < 120 &&
               !hasSolidBetween(enemyCx, playerCx, en.y + 14, en.y + 34)) {
             en.facing = playerCx >= enemyCx ? 1 : -1;
             en.vx = en.facing * Math.abs(en.vx);
             en.kissTimer = 0.56;
-            en.kissCooldown = 2.35;
+            en.kissCooldown = en.kind === "elite_spy" ? (selectedDifficulty === "hard" ? 2.1 : 2.6) : 2.35;
             en.kissFired = false;
           }
         }
@@ -1363,15 +1821,41 @@
         const playerBottom = player.y + player.h;
         const stompZone = en.y + en.h * 0.58;
         if (player.vy > 0 && playerBottom <= stompZone + 12 && player.hurtKnockbackTimer <= 0) {
-          en.alive = false;
-          en.squishTimer = 0.45;
-          player.vy = -450;
-          player.jumpsUsed = 1;
-          score += 200;
-          audio.stomp();
-          addPopup(en.x + 10, en.y - 10, "+200", "#FFFFFF");
-          const spark = en.kind === "crab" ? "#FF6B3D" : (en.kind === "spy" ? "#FF79B0" : "#6BD1FF");
-          spawnSparkles(en.x + en.w / 2, en.y + en.h / 2, 8, spark);
+          if (en.isElite && en.hp > 1) {
+            en.hp -= 1;
+            en.stunTimer = 0.55;
+            en.siphoning = false;
+            en.castTimer = 0;
+            en.shootTimer = 0;
+            player.vy = -510;
+            player.jumpsUsed = 1;
+            score += 150;
+            audio.eliteCrack();
+            addPopup(en.x + en.w / 2, en.y - 14, i18n.t("popupCrack"), "#FFE066");
+            spawnSparkles(en.x + en.w / 2, en.y + 8, 12, "#FFE066");
+          } else {
+            en.alive = false;
+            en.squishTimer = 0.45;
+            if (en.summonedBy && en.summonedBy.summonCount > 0) {
+              en.summonedBy.summonCount--;
+            }
+            player.vy = -450;
+            player.jumpsUsed = 1;
+            const pts = en.isElite ? 500 : 200;
+            score += pts;
+            audio.stomp();
+            addPopup(
+              en.x + en.w / 2,
+              en.y - 10,
+              en.isElite ? i18n.t("popupEliteDown") : "+200",
+              en.isElite ? "#FFD43B" : "#FFFFFF"
+            );
+            const spark =
+              (en.kind === "crab" || en.kind === "crab_shooter") ? "#FF6B3D" :
+              (en.kind === "spy" || en.kind === "elite_spy") ? "#FF79B0" :
+              en.kind === "whale_mage" ? "#C084FC" : "#6BD1FF";
+            spawnSparkles(en.x + en.w / 2, en.y + en.h / 2, en.isElite ? 14 : 8, spark);
+          }
         } else if (player.invincibleTimer <= 0 && player.hurtKnockbackTimer <= 0) {
           if (en.kind === "crab") {
             en.pinchTimer = 0.34;
@@ -1388,31 +1872,51 @@
       }
     }
 
-    // Update enemy projectiles (Spy flying kisses)
+    // Update enemy projectiles (Spy flying kisses & Crab Shooter ban-mails)
     for (let i = projectiles.length - 1; i >= 0; i--) {
       const proj = projectiles[i];
       proj.age += dt;
       proj.life -= dt;
       proj.x += proj.vx * dt;
-      proj.y = proj.baseY + Math.sin(proj.age * 9) * 8;
-      proj.trailAccum += dt;
-      if (proj.trailAccum >= 0.12) {
-        proj.trailAccum = 0;
-        particles.push({
-          x: proj.x + proj.w / 2,
-          y: proj.y + proj.h / 2,
-          vx: -proj.facing * 24,
-          vy: -28 - Math.random() * 20,
-          size: 8,
-          color: "#FF79B0",
-          life: 0.42,
-          maxLife: 0.42,
-          gravity: -15,
-          kind: "heart",
-        });
+      if (proj.kind === "ban_mail") {
+        proj.y = proj.baseY + Math.sin(proj.age * 11) * 3;
+        proj.trailAccum += dt;
+        if (proj.trailAccum >= 0.09) {
+          proj.trailAccum = 0;
+          particles.push({
+            x: proj.x + (proj.facing > 0 ? 0 : proj.w),
+            y: proj.y + proj.h / 2,
+            vx: -proj.facing * 32,
+            vy: (Math.random() - 0.5) * 24,
+            size: 4,
+            color: "#FF4757",
+            life: 0.25,
+            maxLife: 0.25,
+            gravity: 0,
+            kind: "spark",
+          });
+        }
+      } else {
+        proj.y = proj.baseY + Math.sin(proj.age * 9) * 8;
+        proj.trailAccum += dt;
+        if (proj.trailAccum >= 0.12) {
+          proj.trailAccum = 0;
+          particles.push({
+            x: proj.x + proj.w / 2,
+            y: proj.y + proj.h / 2,
+            vx: -proj.facing * 24,
+            vy: -28 - Math.random() * 20,
+            size: 8,
+            color: "#FF79B0",
+            life: 0.42,
+            maxLife: 0.42,
+            gravity: -15,
+            kind: "heart",
+          });
+        }
       }
       if (proj.life <= 0 || rectHitsSolid(proj.x, proj.y, proj.w, proj.h)) {
-        spawnSparkles(proj.x + proj.w / 2, proj.y + proj.h / 2, 5, "#FF79B0");
+        spawnSparkles(proj.x + proj.w / 2, proj.y + proj.h / 2, 5, proj.kind === "ban_mail" ? "#FF4757" : "#FF79B0");
         projectiles.splice(i, 1);
         continue;
       }
@@ -1421,7 +1925,11 @@
         player.x < proj.x + proj.w && player.x + player.w > proj.x &&
         player.y < proj.y + proj.h && player.y + player.h > proj.y
       ) {
+        const wasBanMail = proj.kind === "ban_mail";
         projectiles.splice(i, 1);
+        if (wasBanMail) {
+          addPopup(player.x + player.w / 2, player.y - 16, i18n.t("popupBanMail"), "#FF4757");
+        }
         damagePlayer(proj);
         if (gameState === "lose") return;
       }
@@ -1452,15 +1960,46 @@
     updateHud();
   }
 
+  const eggCanvas = document.createElement("canvas");
+  const eggContext = eggCanvas.getContext("2d");
+  const eggPadding = 24;
+
+  function drawElasticMount(img, stretch) {
+    const w = img.width, h = img.height;
+    if (eggCanvas.width !== w + 2 * eggPadding || eggCanvas.height !== h + eggPadding) {
+      eggCanvas.width = w + 2 * eggPadding;
+      eggCanvas.height = h + eggPadding;
+      eggContext.imageSmoothingEnabled = false;
+    }
+    eggContext.clearRect(0, 0, eggCanvas.width, eggCanvas.height);
+    const seat = Math.round(h * 0.58);
+    const bottom = eggCanvas.height;
+    const seatY = bottom - Math.round((h - seat) * (1 + stretch));
+    // Move the rider intact. Widen the egg around its middle while keeping its base planted.
+    eggContext.drawImage(img, 0, 0, w, seat, eggPadding, seatY - seat, w, seat);
+    for (let y = seat; y < h; y += 3) {
+      const end = Math.min(y + 3, h);
+      const t = (y - seat) / (h - seat);
+      const inset = Math.round(w * stretch * 0.48 * Math.sin(Math.PI * t));
+      const top = seatY + Math.round((bottom - seatY) * t);
+      const next = seatY + Math.round((bottom - seatY) * (end - seat) / (h - seat));
+      eggContext.drawImage(img, 0, y, w, end - y, eggPadding + inset, top, w - 2 * inset, next - top);
+    }
+    return eggCanvas;
+  }
+
   function getPlayerSprite() {
     if (selectedChar === "alice") {
       if (player.dead) {
-        if (player.cryTimer < fallAnticipation) return { img: assets.alice_hurt_air, drawH: 138, headOffset: 56 };
-        const t = player.cryTimer - fallAnticipation;
-        if (t < 0.45) return { img: assets.alice_death1, drawH: 138, headOffset: 54 };
-        if (t < 0.90) return { img: assets.alice_death2, drawH: 138, headOffset: 52 };
-        if (t < 1.35) return { img: assets.alice_death3, drawH: 138, headOffset: 68 };
-        return { img: assets.alice_death4, drawH: 138, headOffset: 102 };
+        const t = player.cryTimer;
+        if (t === 0) return { img: assets.alice_hurt_air, drawH: 138 };
+        if (t < dissolveDuration) {
+          const frames = animationFrames.alice_dissolve;
+          return { img: frames?.[Math.floor(t / dissolveDuration * frames.length)] || assets.alice_idle, drawH: 138 };
+        }
+        // Longer hesitation as the knees buckle, then a quicker drop onto the forearm.
+        const phase = [0.20, 0.37, 0.51, 0.63, 0.73].findIndex(end => t - dissolveDuration < end);
+        return { img: assets[`alice_fall${phase < 0 ? 6 : phase + 1}`], drawH: 138 };
       }
       if (player.hurtKnockbackTimer > 0) return { img: assets.alice_hurt_air, drawH: 138, headOffset: 56 };
       if (player.eatingTimer > 0) return { img: assets.alice_collect_gpu, drawH: 138, headOffset: 50 };
@@ -1474,8 +2013,7 @@
       }
       if (!player.grounded) return { img: assets.alice_jump, drawH: 138, headOffset: 58 };
       if (Math.abs(player.vx) > 20) {
-        const r = (Math.floor(player.walkAnim) % 2) + 1;
-        return { img: assets[`alice_run${r}`], drawH: 138, headOffset: 54 };
+        return { img: strideImage("alice"), drawH: 138, headOffset: 54 };
       }
       return { img: assets.alice_idle, drawH: 138, headOffset: 52 };
     }
@@ -1497,8 +2035,7 @@
       if (player.balls >= 6) return { img: assets.sam_ram_6_flight, drawH: 148, headOffset: 28 };
       if (!player.grounded) return { img: assets.sam_jump, drawH: 138, headOffset: 54 };
       if (Math.abs(player.vx) > 20) {
-        const r = (Math.floor(player.walkAnim) % 2) + 1;
-        return { img: assets[`sam_run${r}`], drawH: 138, headOffset: 52 };
+        return { img: strideImage("sam"), drawH: 138, headOffset: 52 };
       }
       return { img: assets.sam_idle, drawH: 138, headOffset: 52 };
     }
@@ -1522,19 +2059,18 @@
 
     if (player.eatingTimer > 0) {
       const f = (Math.floor((1.5 - player.eatingTimer) * 5) % 2) + 1;
-      if (isKnight) return { img: assets[`dario_eat_knight${f}`], drawH: 132, headOffset: 0 };
+      if (isKnight) return { img: assets[`dario_eat_knight${f}`], drawH: 132, headOffset: 0, mounted: true };
       if (hasHat) return { img: assets[`dario_eat_hat${f}`], drawH: 94, headOffset: 0 };
       return { img: assets[`dario_eat${f}`], drawH: 84, headOffset: 0 };
     }
 
-    if (isKnight) return { img: assets.dario_knight_squish, drawH: 132, headOffset: 0 };
+    if (isKnight) return { img: assets.dario_knight_squish, drawH: 132, headOffset: 0, mounted: true };
 
     const prefix = hasHat ? "dario_jojo" : (isGlowing ? "dario_glow" : "dario_angry");
     const drawH = hasHat ? 94 : 84;
     if (!player.grounded) return { img: assets[`${prefix}_jump`], drawH, headOffset: 0 };
     if (Math.abs(player.vx) > 20) {
-      const r = (Math.floor(player.walkAnim) % 2) + 1;
-      return { img: assets[`${prefix}_run${r}`], drawH, headOffset: 0 };
+      return { img: strideImage(prefix), drawH, headOffset: 0 };
     }
     return { img: assets[`${prefix}_idle`], drawH, headOffset: 0 };
   }
@@ -1757,12 +2293,13 @@
     const alpha = Math.min(1, stageIntroTimer / 0.45, (2.4 - stageIntroTimer) / 0.25);
     if (alpha <= 0.02) return;
     const stageName = i18n.t("stageName_" + (level.levelIndex + 1));
-    const text = i18n.t("stageIntro", { stage: level.stageLabel, name: stageName });
+    const diffLabel = i18n.t("diff_" + (level.difficulty || selectedDifficulty));
+    const text = i18n.t("stageIntro", { stage: level.stageLabel, name: stageName, diff: diffLabel });
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.font = `900 20px ${FONT_UI}`;
     const textW = ctx.measureText(text).width;
-    const pillW = Math.max(260, textW + 44);
+    const pillW = Math.max(280, Math.min(820, textW + 44));
     const pillX = Math.round((VIEW_W - pillW) / 2);
     const pillY = 20;
     ctx.fillStyle = "rgba(12, 18, 38, 0.84)";
@@ -1773,7 +2310,7 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#FFD43B";
-    ctx.fillText(text, VIEW_W / 2, pillY + 20);
+    ctx.fillText(text, VIEW_W / 2, pillY + 20, pillW - 24);
     ctx.restore();
   }
 
@@ -1826,20 +2363,132 @@
       ctx.drawImage(assets["tile_pipe"], px, py, T * 2, ph);
     }
 
-    // 3. Tiles (ground, bricks, ?, empty)
+    // 3. Tiles (ground, bricks, ?, empty, fake ground, troll blocks)
     for (let r = 0; r < level.ROWS; r++) {
       for (let c = startCol; c <= endCol; c++) {
         const t = level.grid[r][c];
-        if (t === "." || t === "P") continue;
+        if (t === "." || t === "P" || t === "H") continue;
         let bounceOffset = 0;
         for (const bb of blockBounces) {
           if (bb.r === r && bb.c === c) bounceOffset = -Math.sin((bb.t / 0.18) * Math.PI) * 10;
         }
+        let jitterX = 0;
+        if (t === "F" && level.crumblingTiles) {
+          for (const ct of level.crumblingTiles) {
+            if (ct.r === r && ct.c === c) {
+              jitterX = Math.sin(ct.timer * 75) * 2.5;
+              break;
+            }
+          }
+        }
+        const drawX = Math.round(c * T - cameraX + jitterX);
+        const drawY = Math.round(r * T + bounceOffset);
+        if (t === "K") {
+          ctx.fillStyle = "#2B1B3D";
+          ctx.fillRect(drawX, drawY, T, T);
+          ctx.strokeStyle = "#FF5252";
+          ctx.lineWidth = 3;
+          ctx.strokeRect(drawX + 1.5, drawY + 1.5, T - 3, T - 3);
+          ctx.fillStyle = "#FFD43B";
+          ctx.font = `900 22px ${FONT_UI}`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("!", drawX + T / 2, drawY + T / 2 + 1);
+          continue;
+        }
         const imgKey =
-          t === "G" ? "tile_ground" :
+          (t === "G" || t === "F") ? "tile_ground" :
           t === "B" ? "tile_brick" :
-          (t === "?" || t === "E") ? "tile_question" : "tile_empty";
-        ctx.drawImage(assets[imgKey], Math.round(c * T - cameraX), Math.round(r * T + bounceOffset), T, T);
+          (t === "?" || t === "E" || t === "T") ? "tile_question" : "tile_empty";
+        ctx.drawImage(assets[imgKey], drawX, drawY, T, T);
+      }
+    }
+
+    // 3.5 Cat Mario Traps (pop-up ground spikes & falling sky blocks)
+    if (level.traps) {
+      for (const tr of level.traps) {
+        const tx = Math.round(tr.x - cameraX);
+        if (tx < -80 || tx > VIEW_W + 80) continue;
+        if (tr.kind === "spike") {
+          if (tr.state === "hidden") {
+            ctx.fillStyle = "#1E293B";
+            ctx.fillRect(tx + 2, tr.y - 3, tr.w - 4, 3);
+          } else {
+            const count = 3;
+            const sw = tr.w / count;
+            for (let s = 0; s < count; s++) {
+              const bx = tx + s * sw;
+              ctx.fillStyle = "#12101A";
+              ctx.beginPath();
+              ctx.moveTo(bx, tr.y);
+              ctx.lineTo(bx + sw / 2, tr.y - tr.h);
+              ctx.lineTo(bx + sw, tr.y);
+              ctx.closePath();
+              ctx.fill();
+              ctx.fillStyle = "#E2E8F0";
+              ctx.beginPath();
+              ctx.moveTo(bx + 2, tr.y);
+              ctx.lineTo(bx + sw / 2, tr.y - tr.h + 4);
+              ctx.lineTo(bx + sw - 2, tr.y);
+              ctx.closePath();
+              ctx.fill();
+              ctx.fillStyle = "#FF4757";
+              ctx.fillRect(Math.round(bx + sw / 2 - 2), tr.y - tr.h + 4, 4, 5);
+            }
+          }
+        } else if (tr.kind === "falling_block" && (tr.state === "armed" || tr.state === "falling")) {
+          const ty = Math.round(tr.y);
+          ctx.fillStyle = "#2F3640";
+          ctx.fillRect(tx, ty, tr.w, tr.h);
+          ctx.strokeStyle = "#12101A";
+          ctx.lineWidth = 3;
+          ctx.strokeRect(tx + 1.5, ty + 1.5, tr.w - 3, tr.h - 3);
+          ctx.fillStyle = "#FF4757";
+          ctx.fillRect(tx + 15, ty + 15, 10, 10);
+          ctx.fillStyle = "#CBD5E1";
+          for (let s = 0; s < 3; s++) {
+            const sx = tx + 4 + s * 12;
+            ctx.beginPath();
+            ctx.moveTo(sx, ty + tr.h);
+            ctx.lineTo(sx + 4, ty + tr.h + 7);
+            ctx.lineTo(sx + 8, ty + tr.h);
+            ctx.closePath();
+            ctx.fill();
+          }
+        } else if (tr.kind === "pipe_ambush" && tr.state === "warning") {
+          ctx.save();
+          ctx.fillStyle = Math.floor(stateTimer * 30) % 2 === 0 ? "#FF4757" : "#FFD43B";
+          ctx.strokeStyle = "#12101A";
+          ctx.lineWidth = 3;
+          ctx.fillRect(tx - 11, tr.y - 26, 22, 20);
+          ctx.strokeRect(tx - 11, tr.y - 26, 22, 20);
+          ctx.fillStyle = "#FFFFFF";
+          ctx.font = `900 15px ${FONT_UI}`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("!", tx, tr.y - 16);
+          ctx.restore();
+        } else if (tr.kind === "fake_item" && tr.active) {
+          const bobY = Math.sin(tr.bob) * 4;
+          ctx.save();
+          ctx.shadowColor = "#FF3B3B";
+          ctx.shadowBlur = 12;
+          if (tr.itemKind === "ram") {
+            const ramImg = assets.sam_ram_item;
+            if (ramImg) ctx.drawImage(ramImg, 40, 110, 48, 18, tx - 6, Math.round(tr.y + 14 + bobY), 48, 18);
+          } else if (tr.itemKind === "gpu") {
+            const gpuImg = assets.alice_gpu_item;
+            if (gpuImg) ctx.drawImage(gpuImg, 38, 100, 51, 28, tx - 6, Math.round(tr.y + 8 + bobY), 48, 26);
+          } else {
+            const img = assets.item_oval2;
+            if (img) ctx.drawImage(img, tx, Math.round(tr.y + bobY), 34, 40);
+          }
+          if (Math.sin(stateTimer * 12 + tr.bob) > 0.3) {
+            ctx.fillStyle = "#FF3B3B";
+            ctx.fillRect(tx + 15, Math.round(tr.y + 4 + bobY), 4, 4);
+          }
+          ctx.restore();
+        }
       }
     }
 
@@ -1885,15 +2534,33 @@
       }
     }
 
-    // 7. Enemies (Whales, Claude Crabs, or Executive Spies)
+    const drawEliteHpBar = (cx, topY, hp, maxHp, fillCol) => {
+      const pipW = 12;
+      const gap = 4;
+      const totalW = maxHp * pipW + (maxHp - 1) * gap;
+      const startX = Math.round(cx - totalW / 2);
+      const y = Math.round(topY - 12);
+      for (let p = 0; p < maxHp; p++) {
+        ctx.fillStyle = "#12101A";
+        ctx.fillRect(startX + p * (pipW + gap) - 1, y - 1, pipW + 2, 7);
+        ctx.fillStyle = p < hp ? fillCol : "#334155";
+        ctx.fillRect(startX + p * (pipW + gap), y, pipW, 5);
+      }
+    };
+
+    // 7. Enemies & Elites
     for (const en of level.enemies) {
       const ex = Math.round(en.x - cameraX);
       if (ex < -140 || ex > VIEW_W + 140) continue;
+      const stunned = en.stunTimer > 0;
 
-      if (en.kind === "crab") {
+      if (en.kind === "crab" || en.kind === "crab_shooter") {
+        const isShooter = en.kind === "crab_shooter";
         let img;
         if (!en.alive) {
           img = assets.crab_idle;
+        } else if (isShooter && en.shootTimer > 0) {
+          img = en.shootTimer > 0.36 ? assets.crab_windup : assets.crab_strike;
         } else if (en.pinchTimer > 0) {
           if (en.pinchTimer > 0.36) img = assets.crab_windup;
           else if (en.pinchTimer >= 0.14) img = assets.crab_strike;
@@ -1902,40 +2569,63 @@
           const f = (Math.floor(en.walkPhase) % 2) + 1;
           img = assets[`crab_walk${f}`];
         }
-        const scale = 1.25;
+        const scale = isShooter ? 1.42 : 1.25;
         const drawW = Math.round(img.width * scale);
         const drawH = en.alive ? Math.round(img.height * scale) : 22;
         const anchorX = Math.round(27 * scale);
         const bodyCenterX = Math.round(ex + en.w / 2);
         const drawY = Math.round(en.y + en.h - drawH);
         ctx.save();
-        if (en.facing < 0) {
-          ctx.translate(bodyCenterX, 0);
-          ctx.scale(-1, 1);
-          ctx.drawImage(img, -anchorX, drawY, drawW, drawH);
-        } else {
-          ctx.drawImage(img, bodyCenterX - anchorX, drawY, drawW, drawH);
+        if (stunned && Math.floor(stateTimer * 24) % 2 === 0) ctx.globalAlpha = 0.45;
+        ctx.translate(bodyCenterX, drawY);
+        if (en.facing < 0) ctx.scale(-1, 1);
+        ctx.drawImage(img, -anchorX, 0, drawW, drawH);
+        const shellTop = img === assets.crab_walk2 ? 8 : 11;
+        const curlsY = Math.round((shellTop - 12) * drawH / img.height);
+        if (isShooter) {
+          ctx.drawImage(assets.shooter_curls, -anchorX + 2, curlsY,
+            Math.round(41 * scale), Math.round(19 * drawH / img.height));
         }
         ctx.restore();
+        if (isShooter && en.alive) {
+          ctx.save();
+          if (en.shootTimer > 0) {
+            ctx.fillStyle = "#FF4757";
+            ctx.shadowColor = "#FF4757";
+            ctx.shadowBlur = 10;
+            ctx.beginPath();
+            ctx.arc(bodyCenterX + en.facing * 26, en.y + 18, 6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+          drawEliteHpBar(bodyCenterX, drawY + curlsY, en.hp, en.maxHp, "#FF4757");
+        }
         continue;
       }
 
-      if (en.kind === "spy") {
+      if (en.kind === "spy" || en.kind === "elite_spy") {
+        const isEliteSpy = en.kind === "elite_spy";
         let img;
         if (!en.alive) {
           img = assets.spy_idle;
-        } else if (en.kissTimer > 0) {
+        } else if (en.kissTimer > 0 || en.siphoning) {
           img = assets.spy_listen;
         } else {
           const f = (Math.floor(en.walkPhase) % 2) + 1;
           img = assets[`spy_walk${f}`];
         }
-        const drawW = 106;
-        const drawH = en.alive ? 106 : 36;
-        const footPad = en.alive ? 17 : 6;
+        const scale = isEliteSpy ? 1.08 : 1.0;
+        const drawW = Math.round(106 * scale);
+        const drawH = en.alive ? Math.round(106 * scale) : 36;
+        const footPad = en.alive ? Math.round(17 * scale) : 6;
         const bodyCenterX = Math.round(ex + en.w / 2);
         const drawY = Math.round(en.y + en.h - drawH + footPad);
         ctx.save();
+        if (stunned && Math.floor(stateTimer * 24) % 2 === 0) ctx.globalAlpha = 0.45;
+        if (isEliteSpy && en.alive && en.siphoning) {
+          ctx.shadowColor = "#76B900";
+          ctx.shadowBlur = 14;
+        }
         if (en.facing < 0) {
           ctx.translate(bodyCenterX, 0);
           ctx.scale(-1, 1);
@@ -1944,6 +2634,16 @@
           ctx.drawImage(img, bodyCenterX - drawW / 2, drawY, drawW, drawH);
         }
         ctx.restore();
+        if (isEliteSpy && en.alive) {
+          // Neon cyber visor + HP bar
+          ctx.save();
+          ctx.fillStyle = "#12101A";
+          ctx.fillRect(bodyCenterX + en.facing * 2 - 9, en.y + 8, 18, 6);
+          ctx.fillStyle = "#76B900";
+          ctx.fillRect(bodyCenterX + en.facing * 2 - 7, en.y + 9, 14, 4);
+          ctx.restore();
+          drawEliteHpBar(bodyCenterX, en.y - 4, en.hp, en.maxHp, "#76B900");
+        }
         if (en.alive && en.kissTimer > 0.36) {
           const charge = 1 - (en.kissTimer - 0.36) / 0.20;
           const mx = Math.round(bodyCenterX + en.facing * 20);
@@ -1957,34 +2657,90 @@
         continue;
       }
 
+      const isMage = en.kind === "whale_mage";
+      const isMini = en.kind === "mini_whale";
       let img;
       if (!en.alive) {
         img = assets["whale_squish"];
-      } else if (en.headbuttTimer > 0) {
+      } else if (en.headbuttTimer > 0 || (isMage && en.castTimer > 0)) {
         img = assets["whale_headbutt"];
       } else {
         const f = (Math.floor(en.walkPhase) % 2) + 1;
         img = assets[`whale_walk${f}`];
       }
-      const drawH = en.alive ? 48 : 30;
+      const drawH = !en.alive ? (isMini ? 22 : 30) : (isMini ? 34 : (isMage ? 56 : 48));
       const drawW = Math.round(img.width * (drawH / img.height));
       const drawY = en.y + en.h - drawH;
+      const bodyCenterX = Math.round(ex + en.w / 2);
       ctx.save();
-      if (en.facing < 0) {
-        ctx.translate(ex + en.w / 2, 0);
-        ctx.scale(-1, 1);
-        ctx.drawImage(img, -drawW / 2, Math.round(drawY), drawW, drawH);
-      } else {
-        ctx.drawImage(img, Math.round(ex + en.w / 2 - drawW / 2), Math.round(drawY), drawW, drawH);
+      if (stunned && Math.floor(stateTimer * 24) % 2 === 0) ctx.globalAlpha = 0.45;
+      ctx.translate(bodyCenterX, Math.round(drawY));
+      if (en.facing < 0) ctx.scale(-1, 1);
+      ctx.drawImage(img, Math.round(-drawW / 2), 0, drawW, drawH);
+      const castingPose = img === assets.whale_headbutt;
+      const hatTop = castingPose ? -16 : -22;
+      if (isMage && en.alive) {
+        const crownX = Math.round(drawW * (castingPose ? 0.16 : 0.09));
+        ctx.drawImage(assets.mage_hat, crownX - 21, hatTop);
+      }
+      ctx.restore();
+
+      if (isMage && en.alive) {
+        ctx.save();
+        const orbX = Math.round(bodyCenterX + en.facing * (drawW / 2 + 4));
+        const orbY = Math.round(drawY + 3 + Math.sin(stateTimer * 7) * 3);
+        ctx.shadowColor = "#C084FC";
+        ctx.shadowBlur = en.castTimer > 0 ? 16 : 8;
+        ctx.fillStyle = en.castTimer > 0 ? "#FDE047" : "#C084FC";
+        ctx.beginPath();
+        ctx.arc(orbX, orbY, en.castTimer > 0 ? 7 : 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        drawEliteHpBar(bodyCenterX, drawY + hatTop, en.hp, en.maxHp, "#C084FC");
+      }
+    }
+
+    // 7.4 Elite Spy GPU Siphon Beams
+    for (const beam of activeSiphons) {
+      const x1 = Math.round(beam.x1 - cameraX);
+      const y1 = Math.round(beam.y1);
+      const x2 = Math.round(beam.x2 - cameraX);
+      const y2 = Math.round(beam.y2);
+      ctx.save();
+      ctx.strokeStyle = "#76B900";
+      ctx.lineWidth = 4;
+      ctx.shadowColor = "#76B900";
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      const segs = 10;
+      for (let s = 0; s <= segs; s++) {
+        const t = s / segs;
+        const bx = x1 + (x2 - x1) * t;
+        const wave = s === 0 || s === segs ? 0 : Math.sin(stateTimer * 24 + s * 1.3) * 6;
+        const by = y1 + (y2 - y1) * t + wave;
+        if (s === 0) ctx.moveTo(bx, by);
+        else ctx.lineTo(bx, by);
+      }
+      ctx.stroke();
+      for (let d = 0; d < 3; d++) {
+        const frac = (stateTimer * 1.8 + d / 3) % 1;
+        const dx = x1 + (x2 - x1) * frac;
+        const dy = y1 + (y2 - y1) * frac;
+        ctx.fillStyle = d % 2 === 0 ? "#B8FF4D" : "#FF4D94";
+        ctx.fillRect(Math.round(dx - 3), Math.round(dy - 3), 6, 6);
       }
       ctx.restore();
     }
 
-    // 7.5 Flying Kiss Projectiles
+    // 7.5 Flying Kiss & Ban-Mail Projectiles
     for (const proj of projectiles) {
       const px = Math.round(proj.x + proj.w / 2 - cameraX);
       const py = Math.round(proj.y + proj.h / 2);
       if (px < -40 || px > VIEW_W + 40) continue;
+      if (proj.kind === "ban_mail") {
+        ctx.drawImage(assets.ban_envelope, px - 17, py - 11);
+        continue;
+      }
       const pulse = Math.sin(proj.age * 16) * 2.5;
       ctx.save();
       ctx.shadowColor = "#FF4D94";
@@ -1996,8 +2752,12 @@
     // 8. Active Player (Dari00, Ram Altman, or Alice, with flickering invincibility when hurt)
     const spr = getPlayerSprite();
     if (spr.img) {
-      const drawH = spr.drawH;
-      const drawW = Math.round(spr.img.width * (drawH / spr.img.height));
+      const elastic = spr.mounted && Math.abs(player.eggStretch) > 0.004;
+      const img = elastic ? drawElasticMount(spr.img, player.eggStretch) : spr.img;
+      const scale = spr.drawH / spr.img.height;
+      const drawH = Math.round(img.height * scale);
+      const drawW = Math.round(img.width * scale);
+      const headOffset = elastic ? (eggPadding - spr.img.height * 0.42 * player.eggStretch) * scale : (spr.headOffset || 0);
       const feetX = player.x + player.w / 2 - cameraX + (spr.rollX || 0) * player.facing;
       const feetY = player.y + player.h + (spr.rollX !== undefined ? 2 : 0);
       const dx = Math.round(feetX - drawW / 2);
@@ -2014,8 +2774,8 @@
         ctx.shadowBlur = 6 + 10 * pulse;
         for (let i = 0; i < 3; i++) {
           const phase = (stateTimer * 0.8 + i / 3) % 1;
-          const x = Math.round(feetX + Math.cos(stateTimer * 3 + i * 2) * (selectedChar === "dario" ? drawW * 0.40 : 28));
-          const y = Math.round(feetY - (drawH - (spr.headOffset || 0)) * (0.18 + 0.73 * phase));
+          const x = Math.round(feetX + Math.cos(stateTimer * 3 + i * 2) * (selectedChar === "dario" ? spr.img.width * scale * 0.40 : 28));
+          const y = Math.round(feetY - (drawH - headOffset) * (0.18 + 0.73 * phase));
           const radius = 1 + Math.round(2 * Math.sin(phase * Math.PI));
           ctx.fillStyle = sparkCol;
           ctx.fillRect(x - radius, y, 2 * radius + 1, 1);
@@ -2027,18 +2787,35 @@
       if (player.invincibleTimer > 0 && player.hurtKnockbackTimer <= 0 && !player.dead) {
         ctx.globalAlpha = Math.sin(player.invincibleTimer * 36) > 0 ? 0.24 : 0.82;
       }
+      if (!player.dead && player.gpuDrainTimer > 0) {
+        ctx.shadowColor = Math.sin(stateTimer * 18) > 0 ? "#76B900" : "#FF4D94";
+        ctx.shadowBlur = 14;
+      }
       const flip = player.facing < 0;
       if (flip) {
         ctx.translate(feetX, 0);
         ctx.scale(-1, 1);
-        ctx.drawImage(spr.img, -drawW / 2, dy, drawW, drawH);
+        ctx.drawImage(img, -drawW / 2, dy, drawW, drawH);
       } else {
-        ctx.drawImage(spr.img, dx, dy, drawW, drawH);
+        ctx.drawImage(img, dx, dy, drawW, drawH);
       }
       ctx.restore();
 
       if (!player.dead) {
-        drawOverheadCounter(feetX, dy + (spr.headOffset || 0), player.balls);
+        drawOverheadCounter(feetX, dy + headOffset, player.balls);
+        if (player.gpuDrainTimer > 0) {
+          ctx.save();
+          ctx.font = `900 13px ${FONT_UI}`;
+          ctx.textAlign = "center";
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = "#12101A";
+          const drainTag = i18n.t("popupGpuDrain");
+          const ty = Math.round(dy + headOffset - 32);
+          ctx.strokeText(drainTag, feetX, ty);
+          ctx.fillStyle = "#A3FF4D";
+          ctx.fillText(drainTag, feetX, ty);
+          ctx.restore();
+        }
       }
     }
 
@@ -2128,28 +2905,36 @@
     if (gameState === "victory") {
       const cfg = CHARACTERS[selectedChar];
       ctx.save();
-      ctx.fillStyle = "rgba(12, 18, 38, 0.82)";
-      ctx.fillRect(160, 115, 640, 255);
+      ctx.fillStyle = "rgba(12, 18, 38, 0.84)";
+      ctx.fillRect(150, 102, 660, 276);
       ctx.strokeStyle = cfg.accent;
       ctx.lineWidth = 4;
-      ctx.strokeRect(160, 115, 640, 255);
+      ctx.strokeRect(150, 102, 660, 276);
       ctx.textAlign = "center";
-      ctx.font = `900 44px ${FONT_DISPLAY}`;
+      ctx.font = `900 42px ${FONT_DISPLAY}`;
       ctx.fillStyle = cfg.accent;
-      ctx.fillText(i18n.t("win_" + selectedChar), VIEW_W / 2, 178, 590);
+      ctx.fillText(i18n.t("win_" + selectedChar), VIEW_W / 2, 162, 610);
       ctx.font = `900 22px ${FONT_UI}`;
       ctx.fillStyle = "#FFD43B";
-      ctx.fillText(i18n.t("allClearBadge"), VIEW_W / 2, 224, 590);
+      ctx.fillText(i18n.t("allClearBadge"), VIEW_W / 2, 206, 610);
+      ctx.font = `800 18px ${FONT_UI}`;
+      ctx.fillStyle = "#A9B6F0";
+      ctx.fillText(
+        i18n.t("victoryDiff", { diff: i18n.t("diff_" + selectedDifficulty) }),
+        VIEW_W / 2,
+        240,
+        610
+      );
       ctx.font = `700 22px ${FONT_UI}`;
       ctx.fillStyle = "#FFFFFF";
       ctx.fillText(
         i18n.t("victoryStats", { score, item: i18n.t("item_" + selectedChar), count: player.balls }),
         VIEW_W / 2,
-        268,
-        590
+        282,
+        610
       );
       ctx.fillStyle = "#8CF79B";
-      ctx.fillText(i18n.t(isTouchDevice() ? "victorySubTouch" : "victorySub"), VIEW_W / 2, 324, 590);
+      ctx.fillText(i18n.t(isTouchDevice() ? "victorySubTouch" : "victorySub"), VIEW_W / 2, 336, 610);
       ctx.restore();
     }
 
@@ -2208,7 +2993,7 @@
 
       ctx.font = "900 28px 'Courier New', monospace";
       ctx.fillStyle = isSelected ? cfg.accent : "#FFFFFF";
-      ctx.fillText(cfg.name, cx, rect.y + 206);
+      ctx.fillText(cfg.name, cx, rect.y + 206, rect.w - 20);
       ctx.restore();
     };
 
@@ -2216,33 +3001,34 @@
       drawCard(CHARACTERS[id], SELECT_CARDS[id], selectedChar === id, hoverTarget === id);
     }
 
-    // Stage Selector Pills (1-1 / 1-2 / 1-3)
+    // Difficulty Selector Pills (Easy / Normal / Hard)
     const sbAccent = CHARACTERS[selectedChar].accent;
+    const activeDiffPill = SELECT_CARDS.diffPills.find((p) => p.id === selectedDifficulty) || SELECT_CARDS.diffPills[1];
     ctx.save();
     ctx.textBaseline = "middle";
     ctx.font = `800 18px ${FONT_UI}`;
     ctx.textAlign = "right";
     ctx.fillStyle = "#B8C7EE";
-    ctx.fillText(i18n.t("stageSelectLabel"), 312, 392);
+    ctx.fillText(i18n.t("diffSelectLabel"), 312, 392);
 
     ctx.textAlign = "center";
-    for (const pill of SELECT_CARDS.stagePills) {
-      const isActive = currentLevelIndex === pill.index;
-      const isHovered = hoverTarget === "stage" + pill.index;
+    for (const pill of SELECT_CARDS.diffPills) {
+      const isActive = selectedDifficulty === pill.id;
+      const isHovered = hoverTarget === "diff_" + pill.id;
       ctx.fillStyle = isActive ? "rgba(38, 54, 104, 0.98)" : "rgba(17, 24, 48, 0.88)";
-      ctx.strokeStyle = isActive ? sbAccent : (isHovered ? "#7F97D6" : "#354778");
+      ctx.strokeStyle = isActive ? pill.accent : (isHovered ? "#7F97D6" : "#354778");
       ctx.lineWidth = isActive ? 3 : 2;
       ctx.fillRect(pill.x, pill.y, pill.w, pill.h);
       ctx.strokeRect(pill.x, pill.y, pill.w, pill.h);
-      ctx.font = `900 19px ${FONT_UI}`;
-      ctx.fillStyle = isActive ? "#FFD43B" : "#DCE5FF";
-      ctx.fillText(pill.label, pill.x + pill.w / 2, pill.y + pill.h / 2 + 1);
+      ctx.font = `900 18px ${FONT_UI}`;
+      ctx.fillStyle = isActive ? pill.accent : "#DCE5FF";
+      ctx.fillText(i18n.t("diff_" + pill.id), pill.x + pill.w / 2, pill.y + pill.h / 2 + 1, pill.w - 12);
     }
 
     ctx.textAlign = "left";
-    ctx.font = `800 18px ${FONT_UI}`;
-    ctx.fillStyle = sbAccent;
-    ctx.fillText(i18n.t("stageName_" + (currentLevelIndex + 1)), 648, 392, 260);
+    ctx.font = `800 16px ${FONT_UI}`;
+    ctx.fillStyle = activeDiffPill.accent;
+    ctx.fillText(i18n.t("diffDesc_" + selectedDifficulty), 648, 392, 290);
     ctx.restore();
 
     // Start Button
@@ -2277,7 +3063,11 @@
     get lang() { return i18n.getLang(); },
     get stage() { return level ? level.stageLabel : "1-1"; },
     get levelIndex() { return currentLevelIndex; },
+    get difficulty() { return selectedDifficulty; },
+    get elites() { return level ? level.enemies.filter((e) => e.isElite).length : 0; },
+    get traps() { return level && level.traps ? level.traps.length : 0; },
     setLang: (l) => i18n.setLang(l),
+    setDifficulty: (d) => selectDifficulty(d),
     setStage: (idx) => {
       currentLevelIndex = Math.max(0, Math.min(TOTAL_LEVELS - 1, idx | 0));
       resetLevelState();
@@ -2304,6 +3094,10 @@
   applyDomTranslations();
   gameState = "loading";
   loadAssets(() => {
+    for (const prefix of ["dario_angry", "dario_glow", "dario_jojo", "sam", "alice"]) {
+      unpackAnimation(prefix + "_stride", strideFrameCount, 1);
+    }
+    unpackAnimation("alice_dissolve", 8, 3);
     prepareFlagSprites();
     gameState = "title";
     requestAnimationFrame(loop);

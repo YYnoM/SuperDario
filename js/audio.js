@@ -152,6 +152,42 @@ class RetroAudio {
       this.tone(f, f, i === 6 ? 0.4 : 0.11, "square", 0.12, i * 0.1)
     );
   }
+
+  mageCast() {
+    [392, 523, 659, 880].forEach((f, i) =>
+      this.tone(f, f * 1.15, 0.08, i % 2 === 0 ? "triangle" : "square", 0.09, i * 0.04)
+    );
+  }
+
+  banMailFire() {
+    this.tone(980, 320, 0.09, "square", 0.12);
+    this.tone(660, 240, 0.08, "sawtooth", 0.08, 0.02);
+  }
+
+  siphonTick() {
+    this.tone(175, 115, 0.11, "sawtooth", 0.07);
+    this.tone(350, 260, 0.09, "sine", 0.06, 0.02);
+  }
+
+  eliteCrack() {
+    this.tone(680, 260, 0.08, "square", 0.14);
+    this.tone(920, 1180, 0.09, "triangle", 0.11, 0.04);
+  }
+
+  trollBonk() {
+    this.tone(260, 580, 0.09, "triangle", 0.14);
+    this.tone(540, 190, 0.14, "square", 0.11, 0.06);
+  }
+
+  crumble() {
+    this.tone(190, 85, 0.08, "sawtooth", 0.11);
+    this.tone(130, 55, 0.11, "square", 0.09, 0.05);
+  }
+
+  spikePop() {
+    this.tone(1120, 420, 0.07, "sawtooth", 0.13);
+    this.tone(760, 280, 0.06, "square", 0.09, 0.02);
+  }
 }
 
 window.RetroAudio = RetroAudio;
