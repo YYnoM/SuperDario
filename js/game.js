@@ -266,6 +266,24 @@
     touchControls.addEventListener("contextmenu", (e) => e.preventDefault());
   }
 
+  document.addEventListener("gesturestart", (e) => e.preventDefault());
+  let lastTouchEndTs = 0;
+  document.addEventListener(
+    "touchend",
+    (e) => {
+      const now = Date.now();
+      if (now - lastTouchEndTs <= 300) {
+        const target = e.target;
+        const isHudButton = target && typeof target.closest === "function" && target.closest(".hud-actions button");
+        if (!isHudButton && !(gameState === "title" && target === canvas)) {
+          e.preventDefault();
+        }
+      }
+      lastTouchEndTs = now;
+    },
+    { passive: false }
+  );
+
   function updateMoveFromClientX(clientX) {
     if (!dpadMove) return;
     const rect = dpadMove.getBoundingClientRect();
