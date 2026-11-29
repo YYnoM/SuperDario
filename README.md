@@ -14,7 +14,7 @@
 
 Welcome to **Super Dario** — a completely unhinged, zero-dependency 16-bit side-scrolling platformer set in an alternate Silicon Valley where **Scaling Laws are literal**, **compute is physical**, and **nobody's dignity is safe**.
 
-Pick your favorite AI titan, double-jump across classic brick-and-pipe terrain, stomp rival mascots, hoard your signature resource until you transcend mortal form, and sprint for your corporate victory flagpole — before your stash hits `×0` and you suffer a *catastrophic* wipeout.
+Pick your favorite AI titan, double-jump across **3 themed stages** (`1-1` Silicon Meadow, `1-2` Sunset Canyon, `1-3` Midnight Citadel), stomp rival mascots, hoard your signature resource until you transcend mortal form, and sprint for your corporate victory flagpole — before your stash hits `×0` and you suffer a *catastrophic* wipeout.
 
 👉 **Play directly in your browser:** **https://yynom.github.io/SuperDario/**
 

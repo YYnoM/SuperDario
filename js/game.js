@@ -9,6 +9,7 @@
   const hudBrand = document.getElementById("hud-brand");
   const hudItemLabel = document.getElementById("hud-item-label");
   const hudBalls = document.getElementById("hud-balls");
+  const hudStage = document.getElementById("hud-stage");
   const hudCoins = document.getElementById("hud-coins");
   const hudScore = document.getElementById("hud-score");
   const hudTime = document.getElementById("hud-time");
@@ -27,6 +28,7 @@
   const VIEW_W = 960;
   const VIEW_H = 540;
   const GRAVITY = 1480;
+  const TOTAL_LEVELS = window.SUPER_DARIO_TOTAL_LEVELS || 3;
   const FONT_DISPLAY = "'Courier New', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', Impact, sans-serif";
   const FONT_UI = "'Courier New', Consolas, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', monospace, sans-serif";
 
@@ -59,10 +61,15 @@
   const CHAR_ORDER = ["dario", "altman", "alice"];
 
   const SELECT_CARDS = {
-    dario: { x: 68, y: 148, w: 256, h: 252 },
-    altman: { x: 352, y: 148, w: 256, h: 252 },
-    alice: { x: 636, y: 148, w: 256, h: 252 },
-    startBtn: { x: 340, y: 434, w: 280, h: 54 },
+    dario: { x: 68, y: 112, w: 256, h: 244 },
+    altman: { x: 352, y: 112, w: 256, h: 244 },
+    alice: { x: 636, y: 112, w: 256, h: 244 },
+    stagePills: [
+      { index: 0, label: "1-1", x: 328, y: 372, w: 92, h: 40 },
+      { index: 1, label: "1-2", x: 434, y: 372, w: 92, h: 40 },
+      { index: 2, label: "1-3", x: 540, y: 372, w: 92, h: 40 },
+    ],
+    startBtn: { x: 340, y: 432, w: 280, h: 54 },
   };
 
   const ASSET_PATHS = {};
@@ -140,6 +147,50 @@
   const assets = {};
   const assetKeys = Object.keys(ASSET_PATHS);
   let assetsLoaded = 0;
+  const cleanFlags = {};
+  let flagOrbCanvas = null;
+  let flagPedestalCanvas = null;
+
+  function makeOffscreenCrop(img, sx, sy, sw, sh) {
+    const c = document.createElement("canvas");
+    c.width = sw;
+    c.height = sh;
+    c.getContext("2d").drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+    return c;
+  }
+
+  function stripSkyFringe(c) {
+    const cctx = c.getContext("2d");
+    try {
+      const imgData = cctx.getImageData(0, 0, c.width, c.height);
+      const data = imgData.data;
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+        if (data[i + 3] > 0 && b > r + 40 && b > 165 && g > 125) {
+          data[i + 3] = 0;
+        }
+      }
+      cctx.putImageData(imgData, 0, 0);
+    } catch (_) {
+      // Fallback when loaded via file:// without CORS image read access.
+    }
+    return c;
+  }
+
+  function prepareFlagSprites() {
+    for (const key of ["flag_pole_ant", "flag_pole_ram", "flag_pole_gpu"]) {
+      const img = assets[key];
+      if (!img || !img.complete || img.naturalWidth === 0) continue;
+      cleanFlags[key] = stripSkyFringe(makeOffscreenCrop(img, 45, 38, 248, 204));
+    }
+    const basePole = assets.flag_pole_ant;
+    if (basePole && basePole.complete && basePole.naturalWidth > 0) {
+      flagOrbCanvas = stripSkyFringe(makeOffscreenCrop(basePole, 14, 0, 43, 42));
+      flagPedestalCanvas = stripSkyFringe(makeOffscreenCrop(basePole, 0, 381, 71, 59));
+    }
+  }
 
   function loadAssets(onReady) {
     for (const key of assetKeys) {
@@ -217,6 +268,16 @@
     }
   }
 
+  function selectStage(idx) {
+    const next = Math.max(0, Math.min(TOTAL_LEVELS - 1, idx | 0));
+    if (currentLevelIndex !== next) {
+      currentLevelIndex = next;
+      audio.bump();
+      resetLevelState();
+      gameState = "title";
+    }
+  }
+
   window.addEventListener("keydown", (e) => {
     audio.unlock();
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", " "].includes(e.key)) {
@@ -231,15 +292,27 @@
         } else if (code === "ArrowRight" || code === "KeyD") {
           const idx = CHAR_ORDER.indexOf(selectedChar);
           selectCharacter(CHAR_ORDER[(idx + 1) % CHAR_ORDER.length]);
+        } else if (code === "Digit1" || code === "Numpad1") {
+          selectStage(0);
+        } else if (code === "Digit2" || code === "Numpad2") {
+          selectStage(1);
+        } else if (code === "Digit3" || code === "Numpad3") {
+          selectStage(2);
         } else if (code === "Enter" || code === "Space") {
           startNewGame();
         }
-      } else if ((gameState === "lose" || gameState === "victory") && code === "Space" && stateTimer > 0.7) {
-        startNewGame();
+      } else if (gameState === "stageClear" && (code === "Space" || code === "Enter") && stateTimer > 0.7) {
+        startNextStage();
+      } else if (gameState === "victory" && (code === "Space" || code === "Enter") && stateTimer > 0.7) {
+        startNewGame(0);
+      } else if (gameState === "lose" && code === "Space" && stateTimer > 0.7) {
+        startNewGame(currentLevelIndex);
       } else if (code === "Space" || code === "KeyW" || code === "ArrowUp") {
         jumpPressed = true;
       }
-      if (code === "KeyR" && gameState !== "title") startNewGame();
+      if (code === "KeyR" && gameState !== "title") {
+        startNewGame(gameState === "victory" ? 0 : currentLevelIndex);
+      }
       if (code === "KeyC") openCharacterSelect();
       if (code === "KeyM") toggleMute();
       if (code === "KeyL" && !e.ctrlKey && !e.metaKey && !e.altKey) toggleLanguage();
@@ -341,8 +414,16 @@
         startNewGame();
         return;
       }
-      if ((gameState === "lose" || gameState === "victory") && stateTimer > 0.7) {
-        startNewGame();
+      if (gameState === "stageClear" && stateTimer > 0.7) {
+        startNextStage();
+        return;
+      }
+      if (gameState === "victory" && stateTimer > 0.7) {
+        startNewGame(0);
+        return;
+      }
+      if (gameState === "lose" && stateTimer > 0.7) {
+        startNewGame(currentLevelIndex);
         return;
       }
       if (gameState === "playing") {
@@ -364,9 +445,19 @@
   }
 
   canvas.addEventListener("pointerdown", (e) => {
-    if ((gameState === "lose" || gameState === "victory") && stateTimer > 0.7) {
+    if (gameState === "stageClear" && stateTimer > 0.7) {
       audio.unlock();
-      startNewGame();
+      startNextStage();
+      return;
+    }
+    if (gameState === "victory" && stateTimer > 0.7) {
+      audio.unlock();
+      startNewGame(0);
+      return;
+    }
+    if (gameState === "lose" && stateTimer > 0.7) {
+      audio.unlock();
+      startNewGame(currentLevelIndex);
       return;
     }
     if (gameState === "playing" && e.pointerType === "touch") {
@@ -395,6 +486,11 @@
     for (const id of CHAR_ORDER) {
       if (pointInRect(pt, SELECT_CARDS[id])) { hoverTarget = id; break; }
     }
+    if (!hoverTarget) {
+      for (const pill of SELECT_CARDS.stagePills) {
+        if (pointInRect(pt, pill)) { hoverTarget = "stage" + pill.index; break; }
+      }
+    }
     if (!hoverTarget && pointInRect(pt, SELECT_CARDS.startBtn)) hoverTarget = "start";
     canvas.style.cursor = hoverTarget ? "pointer" : "default";
   });
@@ -407,6 +503,12 @@
       if (pointInRect(pt, SELECT_CARDS[id])) {
         if (selectedChar === id) startNewGame();
         else selectCharacter(id);
+        return;
+      }
+    }
+    for (const pill of SELECT_CARDS.stagePills) {
+      if (pointInRect(pt, pill)) {
+        selectStage(pill.index);
         return;
       }
     }
@@ -427,7 +529,7 @@
   btnRestart.addEventListener("click", (e) => {
     e.currentTarget.blur();
     audio.unlock();
-    startNewGame();
+    startNewGame(gameState === "victory" ? 0 : currentLevelIndex);
   });
   if (btnLang) {
     btnLang.addEventListener("click", (e) => {
@@ -469,8 +571,12 @@
 
   // Game state
   let level = null;
-  let gameState = "loading"; // loading | title | playing | victory | lose
+  let currentLevelIndex = 0;
+  let gameState = "loading"; // loading | title | playing | stageClear | victory | lose
   let stateTimer = 0;
+  let stageIntroTimer = 0;
+  let flagSlideY = 76;
+  let flagSliding = false;
   let cameraX = 0;
   let shakeTimer = 0;
   let shakeMag = 0;
@@ -486,21 +592,29 @@
   let blockBounces = [];
   let banner = null;
 
-  function resetLevelState() {
-    level = window.buildSuperDarioLevel(selectedChar);
+  function resetLevelState(options = {}) {
+    const keepProgress = Boolean(options.keepProgress);
+    const prevBalls = player ? player.balls : 1;
+    level = window.buildSuperDarioLevel(selectedChar, currentLevelIndex);
     cameraX = 0;
     shakeTimer = 0;
     shakeMag = 0;
     hitStopTimer = 0;
-    timeLeft = 300;
-    score = 0;
-    coinCount = 0;
+    timeLeft = level.timeLimit || 300;
+    if (!keepProgress) {
+      score = 0;
+      coinCount = 0;
+    }
     projectiles = [];
     particles = [];
     popups = [];
     blockBounces = [];
     stateTimer = 0;
+    stageIntroTimer = 2.4;
+    flagSlideY = 76;
+    flagSliding = false;
 
+    const startBalls = keepProgress ? Math.max(1, prevBalls) : 1;
     player = {
       x: 3 * level.TILE,
       y: 13 * level.TILE - 84,
@@ -512,8 +626,8 @@
       grounded: false,
       jumpsUsed: 0,
       coyoteTimer: 0,
-      balls: 1,
-      hasEatenOnce: false,
+      balls: startBalls,
+      hasEatenOnce: keepProgress && startBalls >= 2,
       eatingTimer: 0,
       hurtKnockbackTimer: 0,
       invincibleTimer: 0,
@@ -537,8 +651,17 @@
     updateHud();
   }
 
-  function startNewGame() {
-    resetLevelState();
+  function startNewGame(stageIdx) {
+    if (typeof stageIdx === "number") {
+      currentLevelIndex = Math.max(0, Math.min(TOTAL_LEVELS - 1, stageIdx | 0));
+    }
+    resetLevelState({ keepProgress: false });
+    gameState = "playing";
+  }
+
+  function startNextStage() {
+    currentLevelIndex = Math.min(TOTAL_LEVELS - 1, currentLevelIndex + 1);
+    resetLevelState({ keepProgress: true });
     gameState = "playing";
   }
 
@@ -546,6 +669,7 @@
     const cfg = CHARACTERS[selectedChar];
     if (hudBrand) hudBrand.textContent = cfg.hudBrand;
     if (hudItemLabel) hudItemLabel.textContent = i18n.t("item_" + selectedChar);
+    if (hudStage) hudStage.textContent = level ? level.stageLabel : "1-1";
     if (!player) return;
     hudBalls.textContent = "×" + player.balls;
     hudCoins.textContent = String(coinCount).padStart(2, "0");
@@ -942,13 +1066,21 @@
       return;
     }
 
-    if (gameState === "victory") {
+    if (gameState === "stageClear" || gameState === "victory") {
       if (player.poleSliding) {
         player.y += 180 * dt;
         if (player.y >= player.poleTargetY) {
           player.y = player.poleTargetY;
           player.poleSliding = false;
           spawnSparkles(player.x + 20, player.y, 18, "#FFD43B");
+        }
+      }
+      if (flagSliding && level) {
+        const flagBottomTarget = 13 * level.TILE - 40 - 86;
+        flagSlideY += 220 * dt;
+        if (flagSlideY >= flagBottomTarget) {
+          flagSlideY = flagBottomTarget;
+          flagSliding = false;
         }
       }
       jumpPressed = false;
@@ -958,6 +1090,10 @@
     if (gameState !== "playing") {
       jumpPressed = false;
       return;
+    }
+
+    if (stageIntroTimer > 0) {
+      stageIntroTimer = Math.max(0, stageIntroTimer - dt);
     }
 
     // Countdown timer
@@ -1291,17 +1427,26 @@
       }
     }
 
-    // Victory Flagpole check
-    const poleX = level.flagpoleCol * level.TILE + 12;
-    if (player.x + player.w >= poleX && player.x <= poleX + 36) {
-      gameState = "victory";
+    // Stage Clear / Victory Flagpole check
+    const poleCenterWorldX = level.flagpoleCol * level.TILE + 20;
+    if (player.x + player.w >= poleCenterWorldX - 12 && player.x <= poleCenterWorldX + 16) {
+      const groundY = 13 * level.TILE;
+      const grabRatio = Math.max(0, Math.min(1, (groundY - (player.y + player.h / 2)) / 420));
+      const heightBonus = Math.round((500 + grabRatio * 1500) / 100) * 100;
+      const timeBonus = Math.floor(timeLeft) * 10;
+      score += heightBonus + timeBonus;
+      addPopup(poleCenterWorldX, Math.max(90, player.y), "+" + heightBonus, "#FFD43B");
       stateTimer = 0;
       player.vx = 0;
       player.vy = 0;
+      player.x = poleCenterWorldX - player.w / 2 - 4;
       player.poleSliding = true;
-      player.poleTargetY = 13 * level.TILE - player.h;
-      score += 1000 + Math.floor(timeLeft) * 10;
+      player.poleTargetY = groundY - player.h;
+      flagSliding = true;
       audio.victory();
+      gameState = currentLevelIndex < TOTAL_LEVELS - 1 ? "stageClear" : "victory";
+      updateHud();
+      return;
     }
 
     updateHud();
@@ -1485,6 +1630,153 @@
     ctx.restore();
   }
 
+  let moonCanvas = null;
+  function getCrescentMoonCanvas() {
+    if (moonCanvas) return moonCanvas;
+    moonCanvas = document.createElement("canvas");
+    moonCanvas.width = 56;
+    moonCanvas.height = 56;
+    const mctx = moonCanvas.getContext("2d");
+    mctx.fillStyle = "#FFF5C0";
+    mctx.beginPath();
+    mctx.arc(28, 28, 22, 0, Math.PI * 2);
+    mctx.fill();
+    mctx.globalCompositeOperation = "destination-out";
+    mctx.beginPath();
+    mctx.arc(37, 22, 19, 0, Math.PI * 2);
+    mctx.fill();
+    return moonCanvas;
+  }
+
+  function drawSkyBackdrop(theme) {
+    if (theme === "sunset") {
+      const grad = ctx.createLinearGradient(0, 0, 0, VIEW_H);
+      grad.addColorStop(0, "#4A3B7C");
+      grad.addColorStop(0.42, "#C95B6B");
+      grad.addColorStop(0.78, "#FF9B54");
+      grad.addColorStop(1, "#FFD07F");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+      ctx.save();
+      ctx.fillStyle = "rgba(255, 224, 102, 0.18)";
+      ctx.beginPath();
+      ctx.arc(760, 118, 48, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#FFE066";
+      ctx.beginPath();
+      ctx.arc(760, 118, 32, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#FFF5C8";
+      ctx.beginPath();
+      ctx.arc(760, 118, 21, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    if (theme === "night") {
+      const grad = ctx.createLinearGradient(0, 0, 0, VIEW_H);
+      grad.addColorStop(0, "#0B1229");
+      grad.addColorStop(0.55, "#16244D");
+      grad.addColorStop(1, "#24396E");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+      ctx.save();
+      for (let i = 0; i < 42; i++) {
+        const sx = ((i * 197 + 43 - cameraX * 0.08) % VIEW_W + VIEW_W) % VIEW_W;
+        const sy = 18 + ((i * 89 + 17) % 240);
+        const twinkle = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(stateTimer * 2.5 + i * 1.3));
+        const sz = i % 5 === 0 ? 3 : 2;
+        ctx.globalAlpha = twinkle;
+        ctx.fillStyle = i % 4 === 0 ? "#BEE3FF" : "#FFF8D6";
+        ctx.fillRect(Math.round(sx), Math.round(sy), sz, sz);
+      }
+      ctx.globalAlpha = 1;
+      ctx.shadowColor = "#FFF2A6";
+      ctx.shadowBlur = 14;
+      ctx.drawImage(getCrescentMoonCanvas(), 747, 64);
+      ctx.restore();
+      return;
+    }
+
+    ctx.fillStyle = "#70B6FE";
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  }
+
+  function drawFlagpole() {
+    const T = level.TILE;
+    const groundY = 13 * T;
+    const poleCenterX = Math.round(level.flagpoleCol * T - cameraX + 20);
+    if (poleCenterX < -140 || poleCenterX > VIEW_W + 140) return;
+
+    // 1. Sleek emerald pixel shaft (10px wide, y=66..484)
+    const sx = poleCenterX - 5;
+    ctx.fillStyle = "#101820";
+    ctx.fillRect(sx, 66, 10, 418);
+    ctx.fillStyle = "#3CC45A";
+    ctx.fillRect(sx + 2, 66, 6, 418);
+    ctx.fillStyle = "#B8F5BE";
+    ctx.fillRect(sx + 2, 66, 2, 418);
+    ctx.fillStyle = "#117A37";
+    ctx.fillRect(sx + 6, 66, 2, 418);
+
+    // 2. Brick pedestal sitting flush on ground (44x38)
+    if (flagPedestalCanvas) {
+      ctx.drawImage(flagPedestalCanvas, poleCenterX - 22, groundY - 38, 44, 38);
+    }
+
+    // 3. Compact clean-cropped character flag (104x86) + silver mounting rings
+    const waveY = gameState === "playing" ? Math.sin(stateTimer * 3.5) * 2 : 0;
+    const fy = Math.round(flagSlideY + waveY);
+    const fx = poleCenterX + 3;
+    const cleanFlag = cleanFlags[CHARACTERS[selectedChar].flagKey];
+    if (cleanFlag) {
+      ctx.drawImage(cleanFlag, fx, fy, 104, 86);
+    }
+    for (const ry of [fy + 3, fy + 74]) {
+      ctx.fillStyle = "#101820";
+      ctx.fillRect(poleCenterX - 6, ry, 14, 5);
+      ctx.fillStyle = "#D8E4F0";
+      ctx.fillRect(poleCenterX - 5, ry + 1, 12, 3);
+    }
+
+    // 4. Golden orb crown at pole tip
+    if (flagOrbCanvas) {
+      ctx.save();
+      ctx.shadowColor = "#FFD43B";
+      ctx.shadowBlur = 10;
+      ctx.drawImage(flagOrbCanvas, poleCenterX - 13, 43, 26, 26);
+      ctx.restore();
+    }
+  }
+
+  function drawStageIntroBanner() {
+    if (gameState !== "playing" || stageIntroTimer <= 0 || !level) return;
+    const alpha = Math.min(1, stageIntroTimer / 0.45, (2.4 - stageIntroTimer) / 0.25);
+    if (alpha <= 0.02) return;
+    const stageName = i18n.t("stageName_" + (level.levelIndex + 1));
+    const text = i18n.t("stageIntro", { stage: level.stageLabel, name: stageName });
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.font = `900 20px ${FONT_UI}`;
+    const textW = ctx.measureText(text).width;
+    const pillW = Math.max(260, textW + 44);
+    const pillX = Math.round((VIEW_W - pillW) / 2);
+    const pillY = 20;
+    ctx.fillStyle = "rgba(12, 18, 38, 0.84)";
+    ctx.fillRect(pillX, pillY, pillW, 38);
+    ctx.strokeStyle = CHARACTERS[selectedChar].accent;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(pillX, pillY, pillW, 38);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#FFD43B";
+    ctx.fillText(text, VIEW_W / 2, pillY + 20);
+    ctx.restore();
+  }
+
   function render() {
     ctx.save();
     // Screen shake offset
@@ -1494,9 +1786,8 @@
       ctx.translate(sx, sy);
     }
 
-    // Classic Mario Sky Blue
-    ctx.fillStyle = "#70B6FE";
-    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    const theme = level ? level.theme : "day";
+    drawSkyBackdrop(theme);
 
     if (gameState === "loading") {
       ctx.fillStyle = "#FFFFFF";
@@ -1512,6 +1803,9 @@
     const endCol = Math.min(level.COLS - 1, Math.ceil((cameraX + VIEW_W) / T) + 2);
 
     // 1. Scenery (parallax hills, bushes, clouds)
+    ctx.save();
+    if (theme === "night") ctx.globalAlpha = 0.62;
+    else if (theme === "sunset") ctx.globalAlpha = 0.88;
     for (const sc of level.scenery) {
       const sx = sc.x - cameraX * (sc.type === "cloud" ? 0.65 : 1);
       if (sx < -220 || sx > VIEW_W + 220) continue;
@@ -1521,6 +1815,7 @@
       const h = img.height * 0.9 * sc.scale;
       ctx.drawImage(img, Math.round(sx), Math.round(sc.y - (sc.type === "cloud" ? 0 : h)), Math.round(w), Math.round(h));
     }
+    ctx.restore();
 
     // 2. Pipes
     for (const p of level.pipes) {
@@ -1548,14 +1843,8 @@
       }
     }
 
-    // 4. Character-specific Victory Flagpole (ANT / RAM / GPU)
-    const poleImg = assets[CHARACTERS[selectedChar].flagKey];
-    if (poleImg) {
-      const fx = Math.round(level.flagpoleCol * T - cameraX - 24);
-      const fh = 320;
-      const fw = Math.round(poleImg.width * (fh / poleImg.height));
-      ctx.drawImage(poleImg, fx, 13 * T - fh, fw, fh);
-    }
+    // 4. Tall, sleek character-specific Victory Flagpole (ANT / RAM / GPU)
+    drawFlagpole();
 
     // 5. Coins
     for (const coin of level.coins) {
@@ -1791,6 +2080,8 @@
     }
     ctx.restore();
 
+    drawStageIntroBanner();
+
     // Character Select & Title Overlay
     if (gameState === "title") {
       drawCharacterSelectScreen();
@@ -1801,30 +2092,64 @@
       drawGiantYouLoseBanner();
     }
 
-    // Victory Modal
-    if (gameState === "victory") {
+    // Stage Clear Modal (1-1 -> 1-2 -> 1-3)
+    if (gameState === "stageClear") {
       const cfg = CHARACTERS[selectedChar];
       ctx.save();
-      ctx.fillStyle = "rgba(12, 18, 38, 0.76)";
-      ctx.fillRect(180, 130, 600, 230);
+      ctx.fillStyle = "rgba(12, 18, 38, 0.80)";
+      ctx.fillRect(160, 125, 640, 240);
       ctx.strokeStyle = cfg.accent;
       ctx.lineWidth = 4;
-      ctx.strokeRect(180, 130, 600, 230);
+      ctx.strokeRect(160, 125, 640, 240);
       ctx.textAlign = "center";
-      ctx.font = `900 46px ${FONT_DISPLAY}`;
+      ctx.font = `900 44px ${FONT_DISPLAY}`;
       ctx.fillStyle = cfg.accent;
-      const winTitle = i18n.t("win_" + selectedChar);
-      ctx.fillText(winTitle, VIEW_W / 2, 200, 560);
+      ctx.fillText(i18n.t("stageClearTitle", { stage: level.stageLabel }), VIEW_W / 2, 194, 590);
       ctx.font = `700 22px ${FONT_UI}`;
       ctx.fillStyle = "#FFFFFF";
       ctx.fillText(
         i18n.t("victoryStats", { score, item: i18n.t("item_" + selectedChar), count: player.balls }),
         VIEW_W / 2,
-        255,
-        560
+        252,
+        590
       );
       ctx.fillStyle = "#8CF79B";
-      ctx.fillText(i18n.t(isTouchDevice() ? "victorySubTouch" : "victorySub"), VIEW_W / 2, 312, 560);
+      const nextLabel = `1-${currentLevelIndex + 2}`;
+      ctx.fillText(
+        i18n.t(isTouchDevice() ? "nextStagePromptTouch" : "nextStagePrompt", { next: nextLabel }),
+        VIEW_W / 2,
+        312,
+        590
+      );
+      ctx.restore();
+    }
+
+    // Final Victory Modal (All 3 Stages Cleared)
+    if (gameState === "victory") {
+      const cfg = CHARACTERS[selectedChar];
+      ctx.save();
+      ctx.fillStyle = "rgba(12, 18, 38, 0.82)";
+      ctx.fillRect(160, 115, 640, 255);
+      ctx.strokeStyle = cfg.accent;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(160, 115, 640, 255);
+      ctx.textAlign = "center";
+      ctx.font = `900 44px ${FONT_DISPLAY}`;
+      ctx.fillStyle = cfg.accent;
+      ctx.fillText(i18n.t("win_" + selectedChar), VIEW_W / 2, 178, 590);
+      ctx.font = `900 22px ${FONT_UI}`;
+      ctx.fillStyle = "#FFD43B";
+      ctx.fillText(i18n.t("allClearBadge"), VIEW_W / 2, 224, 590);
+      ctx.font = `700 22px ${FONT_UI}`;
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillText(
+        i18n.t("victoryStats", { score, item: i18n.t("item_" + selectedChar), count: player.balls }),
+        VIEW_W / 2,
+        268,
+        590
+      );
+      ctx.fillStyle = "#8CF79B";
+      ctx.fillText(i18n.t(isTouchDevice() ? "victorySubTouch" : "victorySub"), VIEW_W / 2, 324, 590);
       ctx.restore();
     }
 
@@ -1838,12 +2163,12 @@
 
     const selectTitle = i18n.t("selectTitle");
     ctx.textAlign = "center";
-    ctx.font = `900 50px ${FONT_DISPLAY}`;
+    ctx.font = `900 46px ${FONT_DISPLAY}`;
     ctx.lineWidth = 9;
     ctx.strokeStyle = "#12101A";
-    ctx.strokeText(selectTitle, VIEW_W / 2, 84);
+    ctx.strokeText(selectTitle, VIEW_W / 2, 68);
     ctx.fillStyle = "#FFD43B";
-    ctx.fillText(selectTitle, VIEW_W / 2, 84);
+    ctx.fillText(selectTitle, VIEW_W / 2, 68);
 
     const drawCard = (cfg, rect, isSelected, isHovered) => {
       const bob = isSelected ? Math.sin(stateTimer * 6) * 4 : 0;
@@ -1861,29 +2186,29 @@
         if (dImg) {
           const h = 112;
           const w = Math.round(dImg.width * (h / dImg.height));
-          ctx.drawImage(dImg, Math.round(cx - w / 2 - 28), Math.round(rect.y + 40 + bob), w, h);
+          ctx.drawImage(dImg, Math.round(cx - w / 2 - 28), Math.round(rect.y + 34 + bob), w, h);
         }
         const oImg = assets.item_oval2;
-        if (oImg) ctx.drawImage(oImg, Math.round(cx + 24), Math.round(rect.y + 72 - bob * 0.5), 40, 46);
+        if (oImg) ctx.drawImage(oImg, Math.round(cx + 24), Math.round(rect.y + 66 - bob * 0.5), 40, 46);
       } else if (cfg.id === "altman") {
         const sImg = assets.sam_idle;
         if (sImg) {
-          ctx.drawImage(sImg, 32, 42, 64, 86, Math.round(cx - 72), Math.round(rect.y + 40 + bob), 82, 110);
+          ctx.drawImage(sImg, 32, 42, 64, 86, Math.round(cx - 72), Math.round(rect.y + 34 + bob), 82, 110);
         }
         const rImg = assets.sam_ram_item;
-        if (rImg) ctx.drawImage(rImg, 40, 110, 48, 18, Math.round(cx + 16), Math.round(rect.y + 84 - bob * 0.5), 60, 22);
+        if (rImg) ctx.drawImage(rImg, 40, 110, 48, 18, Math.round(cx + 16), Math.round(rect.y + 78 - bob * 0.5), 60, 22);
       } else {
         const aImg = assets.alice_idle;
         if (aImg) {
-          ctx.drawImage(aImg, 32, 42, 64, 86, Math.round(cx - 72), Math.round(rect.y + 40 + bob), 82, 110);
+          ctx.drawImage(aImg, 32, 42, 64, 86, Math.round(cx - 72), Math.round(rect.y + 34 + bob), 82, 110);
         }
         const gImg = assets.alice_gpu_item;
-        if (gImg) ctx.drawImage(gImg, 38, 100, 51, 28, Math.round(cx + 16), Math.round(rect.y + 76 - bob * 0.5), 60, 32);
+        if (gImg) ctx.drawImage(gImg, 38, 100, 51, 28, Math.round(cx + 16), Math.round(rect.y + 70 - bob * 0.5), 60, 32);
       }
 
       ctx.font = "900 28px 'Courier New', monospace";
       ctx.fillStyle = isSelected ? cfg.accent : "#FFFFFF";
-      ctx.fillText(cfg.name, cx, rect.y + 214);
+      ctx.fillText(cfg.name, cx, rect.y + 206);
       ctx.restore();
     };
 
@@ -1891,9 +2216,37 @@
       drawCard(CHARACTERS[id], SELECT_CARDS[id], selectedChar === id, hoverTarget === id);
     }
 
+    // Stage Selector Pills (1-1 / 1-2 / 1-3)
+    const sbAccent = CHARACTERS[selectedChar].accent;
+    ctx.save();
+    ctx.textBaseline = "middle";
+    ctx.font = `800 18px ${FONT_UI}`;
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#B8C7EE";
+    ctx.fillText(i18n.t("stageSelectLabel"), 312, 392);
+
+    ctx.textAlign = "center";
+    for (const pill of SELECT_CARDS.stagePills) {
+      const isActive = currentLevelIndex === pill.index;
+      const isHovered = hoverTarget === "stage" + pill.index;
+      ctx.fillStyle = isActive ? "rgba(38, 54, 104, 0.98)" : "rgba(17, 24, 48, 0.88)";
+      ctx.strokeStyle = isActive ? sbAccent : (isHovered ? "#7F97D6" : "#354778");
+      ctx.lineWidth = isActive ? 3 : 2;
+      ctx.fillRect(pill.x, pill.y, pill.w, pill.h);
+      ctx.strokeRect(pill.x, pill.y, pill.w, pill.h);
+      ctx.font = `900 19px ${FONT_UI}`;
+      ctx.fillStyle = isActive ? "#FFD43B" : "#DCE5FF";
+      ctx.fillText(pill.label, pill.x + pill.w / 2, pill.y + pill.h / 2 + 1);
+    }
+
+    ctx.textAlign = "left";
+    ctx.font = `800 18px ${FONT_UI}`;
+    ctx.fillStyle = sbAccent;
+    ctx.fillText(i18n.t("stageName_" + (currentLevelIndex + 1)), 648, 392, 260);
+    ctx.restore();
+
     // Start Button
     const sb = SELECT_CARDS.startBtn;
-    const sbAccent = CHARACTERS[selectedChar].accent;
     ctx.fillStyle = hoverTarget === "start" ? sbAccent : "#243462";
     ctx.strokeStyle = sbAccent;
     ctx.lineWidth = 4;
@@ -1922,7 +2275,20 @@
     get player() { return player; },
     get banner() { return banner; },
     get lang() { return i18n.getLang(); },
+    get stage() { return level ? level.stageLabel : "1-1"; },
+    get levelIndex() { return currentLevelIndex; },
     setLang: (l) => i18n.setLang(l),
+    setStage: (idx) => {
+      currentLevelIndex = Math.max(0, Math.min(TOTAL_LEVELS - 1, idx | 0));
+      resetLevelState();
+    },
+    warpNearFlag: () => {
+      if (player && level) {
+        player.x = (level.flagpoleCol - 4) * level.TILE;
+        player.y = 13 * level.TILE - player.h;
+        cameraX = Math.max(0, level.width - VIEW_W);
+      }
+    },
   };
 
   i18n.onChange(applyDomTranslations);
@@ -1938,6 +2304,7 @@
   applyDomTranslations();
   gameState = "loading";
   loadAssets(() => {
+    prepareFlagSprites();
     gameState = "title";
     requestAnimationFrame(loop);
   });

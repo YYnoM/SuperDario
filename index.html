@@ -5,16 +5,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="theme-color" content="#141a2e" />
+  <meta name="theme-color" content="#5c9dff" />
   <title>Super Dario — 16-Bit Retro Platformer</title>
-  <link rel="stylesheet" href="style.css?v=9" />
+  <link rel="stylesheet" href="style.css?v=11" />
 </head>
 <body>
+  <div class="scenery" aria-hidden="true">
+    <img class="cloud c1" src="assets/game/bg_cloud.png" alt="" />
+    <img class="cloud c2" src="assets/game/bg_cloud.png" alt="" />
+    <img class="cloud c3" src="assets/game/bg_cloud.png" alt="" />
+    <img class="cloud c4" src="assets/game/bg_cloud.png" alt="" />
+    <img class="cloud c5" src="assets/game/bg_cloud.png" alt="" />
+    <img class="hill h1" src="assets/game/bg_hill.png" alt="" />
+    <img class="hill h2" src="assets/game/bg_hill.png" alt="" />
+    <img class="bush b1" src="assets/game/bg_bush.png" alt="" />
+    <img class="bush b2" src="assets/game/bg_bush.png" alt="" />
+    <div class="ground"></div>
+  </div>
   <div class="cabinet">
     <header class="hud-bar">
       <div id="hud-brand" class="hud-brand">DARI00</div>
       <div class="hud-stats">
         <div class="stat"><span id="hud-item-label" class="label">BALLS</span><span id="hud-balls" class="val gold">×1</span></div>
+        <div class="stat"><span class="label" data-i18n="hudStage">STAGE</span><span id="hud-stage" class="val">1-1</span></div>
         <div class="stat"><span class="label" data-i18n="hudCoins">COINS</span><span id="hud-coins" class="val">00</span></div>
         <div class="stat"><span class="label" data-i18n="hudScore">SCORE</span><span id="hud-score" class="val">000000</span></div>
         <div class="stat"><span class="label" data-i18n="hudTime">TIME</span><span id="hud-time" class="val">300</span></div>
@@ -53,9 +66,9 @@
     </footer>
   </div>
 
-  <script src="js/audio.js?v=8"></script>
-  <script src="js/i18n.js?v=8"></script>
-  <script src="js/level.js?v=8"></script>
-  <script src="js/game.js?v=8"></script>
+  <script src="js/audio.js?v=10"></script>
+  <script src="js/i18n.js?v=10"></script>
+  <script src="js/level.js?v=10"></script>
+  <script src="js/game.js?v=10"></script>
 </body>
 </html>
