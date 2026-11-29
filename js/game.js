@@ -15,11 +15,20 @@
   const btnSelect = document.getElementById("btn-select");
   const btnMute = document.getElementById("btn-mute");
   const btnRestart = document.getElementById("btn-restart");
+  const btnLang = document.getElementById("btn-lang");
+  const touchControls = document.getElementById("touch-controls");
+  const dpadMove = document.getElementById("dpad-move");
+  const btnTouchLeft = document.getElementById("touch-left");
+  const btnTouchRight = document.getElementById("touch-right");
+  const btnTouchJump = document.getElementById("touch-jump");
+  const i18n = window.SuperDarioI18n;
 
   const audio = new RetroAudio();
   const VIEW_W = 960;
   const VIEW_H = 540;
   const GRAVITY = 1480;
+  const FONT_DISPLAY = "'Courier New', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', Impact, sans-serif";
+  const FONT_UI = "'Courier New', Consolas, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', monospace, sans-serif";
 
   const CHARACTERS = {
     dario: {
@@ -151,9 +160,36 @@
 
   // Input tracking
   const keys = {};
+  const touchInput = { left: false, right: false, jump: false };
+  let movePointerId = null;
+  const jumpPointers = new Set();
+  const canvasJumpPointers = new Set();
   let jumpPressed = false;
   let selectedChar = "dario";
   let hoverTarget = null;
+
+  function isTouchDevice() {
+    return Boolean(
+      (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) ||
+      "ontouchstart" in window
+    );
+  }
+
+  function syncJumpHeld() {
+    touchInput.jump = jumpPointers.size > 0 || canvasJumpPointers.size > 0;
+  }
+
+  function clearTouchInputs() {
+    movePointerId = null;
+    jumpPointers.clear();
+    canvasJumpPointers.clear();
+    touchInput.left = false;
+    touchInput.right = false;
+    touchInput.jump = false;
+    if (btnTouchLeft) btnTouchLeft.classList.remove("pressed");
+    if (btnTouchRight) btnTouchRight.classList.remove("pressed");
+    if (btnTouchJump) btnTouchJump.classList.remove("pressed");
+  }
 
   function getCanvasPos(e) {
     const rect = canvas.getBoundingClientRect();
@@ -206,6 +242,7 @@
       if (code === "KeyR" && gameState !== "title") startNewGame();
       if (code === "KeyC") openCharacterSelect();
       if (code === "KeyM") toggleMute();
+      if (code === "KeyL" && !e.ctrlKey && !e.metaKey && !e.altKey) toggleLanguage();
     }
     keys[code] = true;
   });
@@ -217,7 +254,118 @@
   window.addEventListener("blur", () => {
     for (const k of Object.keys(keys)) keys[k] = false;
     jumpPressed = false;
+    clearTouchInputs();
   });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) clearTouchInputs();
+  });
+
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  if (touchControls) {
+    touchControls.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
+
+  function updateMoveFromClientX(clientX) {
+    if (!dpadMove) return;
+    const rect = dpadMove.getBoundingClientRect();
+    const goLeft = clientX < rect.left + rect.width / 2;
+    touchInput.left = goLeft;
+    touchInput.right = !goLeft;
+    if (btnTouchLeft) btnTouchLeft.classList.toggle("pressed", goLeft);
+    if (btnTouchRight) btnTouchRight.classList.toggle("pressed", !goLeft);
+  }
+
+  if (dpadMove) {
+    dpadMove.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      audio.unlock();
+      if (gameState === "title") {
+        const rect = dpadMove.getBoundingClientRect();
+        const step = e.clientX < rect.left + rect.width / 2 ? -1 : 1;
+        const idx = CHAR_ORDER.indexOf(selectedChar);
+        selectCharacter(CHAR_ORDER[(idx + step + CHAR_ORDER.length) % CHAR_ORDER.length]);
+        if (btnTouchLeft) btnTouchLeft.classList.toggle("pressed", step < 0);
+        if (btnTouchRight) btnTouchRight.classList.toggle("pressed", step > 0);
+        return;
+      }
+      movePointerId = e.pointerId;
+      try { dpadMove.setPointerCapture(e.pointerId); } catch (_) {}
+      updateMoveFromClientX(e.clientX);
+    });
+    dpadMove.addEventListener("pointermove", (e) => {
+      if (e.pointerId === movePointerId && gameState === "playing") {
+        updateMoveFromClientX(e.clientX);
+      }
+    });
+    const releaseMove = (e) => {
+      if (e.pointerId === movePointerId) {
+        movePointerId = null;
+        touchInput.left = false;
+        touchInput.right = false;
+        if (btnTouchLeft) btnTouchLeft.classList.remove("pressed");
+        if (btnTouchRight) btnTouchRight.classList.remove("pressed");
+      } else if (gameState === "title") {
+        if (btnTouchLeft) btnTouchLeft.classList.remove("pressed");
+        if (btnTouchRight) btnTouchRight.classList.remove("pressed");
+      }
+    };
+    dpadMove.addEventListener("pointerup", releaseMove);
+    dpadMove.addEventListener("pointercancel", releaseMove);
+    dpadMove.addEventListener("lostpointercapture", releaseMove);
+  }
+
+  if (btnTouchJump) {
+    btnTouchJump.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      audio.unlock();
+      if (gameState === "title") {
+        startNewGame();
+        return;
+      }
+      if ((gameState === "lose" || gameState === "victory") && stateTimer > 0.7) {
+        startNewGame();
+        return;
+      }
+      if (gameState === "playing") {
+        jumpPointers.add(e.pointerId);
+        try { btnTouchJump.setPointerCapture(e.pointerId); } catch (_) {}
+        btnTouchJump.classList.add("pressed");
+        syncJumpHeld();
+        jumpPressed = true;
+      }
+    });
+    const releaseJump = (e) => {
+      jumpPointers.delete(e.pointerId);
+      if (jumpPointers.size === 0) btnTouchJump.classList.remove("pressed");
+      syncJumpHeld();
+    };
+    btnTouchJump.addEventListener("pointerup", releaseJump);
+    btnTouchJump.addEventListener("pointercancel", releaseJump);
+    btnTouchJump.addEventListener("lostpointercapture", releaseJump);
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    if ((gameState === "lose" || gameState === "victory") && stateTimer > 0.7) {
+      audio.unlock();
+      startNewGame();
+      return;
+    }
+    if (gameState === "playing" && e.pointerType === "touch") {
+      e.preventDefault();
+      audio.unlock();
+      canvasJumpPointers.add(e.pointerId);
+      syncJumpHeld();
+      jumpPressed = true;
+    }
+  });
+  const releaseCanvasTouch = (e) => {
+    if (canvasJumpPointers.delete(e.pointerId)) {
+      syncJumpHeld();
+    }
+  };
+  canvas.addEventListener("pointerup", releaseCanvasTouch);
+  canvas.addEventListener("pointercancel", releaseCanvasTouch);
 
   canvas.addEventListener("mousemove", (e) => {
     if (gameState !== "title") {
@@ -263,10 +411,42 @@
     audio.unlock();
     startNewGame();
   });
+  if (btnLang) {
+    btnLang.addEventListener("click", (e) => {
+      e.currentTarget.blur();
+      audio.unlock();
+      toggleLanguage();
+    });
+  }
+
+  function applyDomTranslations() {
+    document.querySelectorAll("[data-i18n]").forEach((el) => {
+      el.textContent = i18n.t(el.dataset.i18n);
+    });
+    document.querySelectorAll("[data-i18n-title]").forEach((el) => {
+      el.title = i18n.t(el.dataset.i18nTitle);
+    });
+    if (btnMute) {
+      btnMute.textContent = i18n.t(audio.muted ? "btnMuted" : "btnSfx");
+    }
+    if (btnLang) {
+      const activeLang = i18n.getLang();
+      btnLang.querySelectorAll(".lang-opt").forEach((opt) => {
+        opt.classList.toggle("active", opt.dataset.lang === activeLang);
+      });
+      btnLang.setAttribute("aria-label", i18n.t("btnLangTitle"));
+    }
+    updateHud();
+  }
+
+  function toggleLanguage() {
+    i18n.toggleLang();
+    audio.bump();
+  }
 
   function toggleMute() {
     const m = audio.toggleMute();
-    btnMute.textContent = m ? "🔇 MUTED" : "🔊 SFX";
+    btnMute.textContent = i18n.t(m ? "btnMuted" : "btnSfx");
   }
 
   // Game state
@@ -347,7 +527,7 @@
   function updateHud() {
     const cfg = CHARACTERS[selectedChar];
     if (hudBrand) hudBrand.textContent = cfg.hudBrand;
-    if (hudItemLabel) hudItemLabel.textContent = cfg.itemLabel;
+    if (hudItemLabel) hudItemLabel.textContent = i18n.t("item_" + selectedChar);
     if (!player) return;
     hudBalls.textContent = "×" + player.balls;
     hudCoins.textContent = String(coinCount).padStart(2, "0");
@@ -799,8 +979,8 @@
 
     if (player.hurtKnockbackTimer <= 0) {
       let moveDir = 0;
-      if (keys["ArrowLeft"] || keys["KeyA"]) moveDir -= 1;
-      if (keys["ArrowRight"] || keys["KeyD"]) moveDir += 1;
+      if (keys["ArrowLeft"] || keys["KeyA"] || touchInput.left) moveDir -= 1;
+      if (keys["ArrowRight"] || keys["KeyD"] || touchInput.right) moveDir += 1;
 
       if (moveDir !== 0) {
         player.facing = moveDir;
@@ -827,7 +1007,7 @@
         }
       }
       // Soft early-release jump cut so tapping feels responsive while full hold clears high pipes & coins
-      if (!keys["Space"] && !keys["KeyW"] && !keys["ArrowUp"] && player.vy < -260) {
+      if (!keys["Space"] && !keys["KeyW"] && !keys["ArrowUp"] && !touchInput.jump && player.vy < -260) {
         player.vy += GRAVITY * 0.9 * dt;
       }
     }
@@ -1252,36 +1432,37 @@
   function drawGiantYouLoseBanner() {
     const cx = VIEW_W / 2;
     const cy = banner.y;
+    const loseText = i18n.t("youLose");
     ctx.save();
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = "900 112px 'Courier New', Impact, sans-serif";
+    ctx.font = `900 ${i18n.getLang() === "zh" ? 108 : 112}px ${FONT_DISPLAY}`;
 
     // Heavy 3D drop shadow + black outline + gold trim + red-orange gradient
     ctx.fillStyle = "#0A0C16";
-    ctx.fillText("YOU LOSE", cx + 8, cy + 10);
+    ctx.fillText(loseText, cx + 8, cy + 10);
     ctx.lineWidth = 14;
     ctx.strokeStyle = "#12101A";
-    ctx.strokeText("YOU LOSE", cx, cy);
+    ctx.strokeText(loseText, cx, cy);
     ctx.lineWidth = 6;
     ctx.strokeStyle = "#FFD43B";
-    ctx.strokeText("YOU LOSE", cx, cy);
+    ctx.strokeText(loseText, cx, cy);
 
     const grad = ctx.createLinearGradient(0, cy - 52, 0, cy + 52);
     grad.addColorStop(0, "#FF6B4A");
     grad.addColorStop(0.55, "#FF2E2E");
     grad.addColorStop(1, "#A80E20");
     ctx.fillStyle = grad;
-    ctx.fillText("YOU LOSE", cx, cy);
+    ctx.fillText(loseText, cx, cy);
 
     if (banner.landed || stateTimer > 1.2) {
-      ctx.font = "800 20px 'Courier New', monospace";
-      const sub = "PRESS R OR SPACE TO TRY AGAIN";
+      ctx.font = `800 20px ${FONT_UI}`;
+      const sub = i18n.t(isTouchDevice() ? "loseSubTouch" : "loseSub");
       ctx.lineWidth = 5;
       ctx.strokeStyle = "#12101A";
-      ctx.strokeText(sub, cx, cy + 78);
+      ctx.strokeText(sub, cx, cy + 78, 900);
       ctx.fillStyle = "#FFFFFF";
-      ctx.fillText(sub, cx, cy + 78);
+      ctx.fillText(sub, cx, cy + 78, 900);
     }
     ctx.restore();
   }
@@ -1301,9 +1482,9 @@
 
     if (gameState === "loading") {
       ctx.fillStyle = "#FFFFFF";
-      ctx.font = "bold 24px monospace";
+      ctx.font = `bold 24px ${FONT_UI}`;
       ctx.textAlign = "center";
-      ctx.fillText("LOADING SUPER DARIO...", VIEW_W / 2, VIEW_H / 2);
+      ctx.fillText(i18n.t("loading"), VIEW_W / 2, VIEW_H / 2);
       ctx.restore();
       return;
     }
@@ -1612,17 +1793,20 @@
       ctx.lineWidth = 4;
       ctx.strokeRect(180, 130, 600, 230);
       ctx.textAlign = "center";
-      ctx.font = "900 48px 'Courier New', sans-serif";
+      ctx.font = `900 46px ${FONT_DISPLAY}`;
       ctx.fillStyle = cfg.accent;
-      const winTitle = selectedChar === "altman"
-        ? "RAM ALTMAN VICTORY!"
-        : (selectedChar === "alice" ? "ALICE VICTORY!" : "ANT IPO VICTORY!");
-      ctx.fillText(winTitle, VIEW_W / 2, 200);
-      ctx.font = "700 22px 'Courier New', monospace";
+      const winTitle = i18n.t("win_" + selectedChar);
+      ctx.fillText(winTitle, VIEW_W / 2, 200, 560);
+      ctx.font = `700 22px ${FONT_UI}`;
       ctx.fillStyle = "#FFFFFF";
-      ctx.fillText(`FINAL SCORE: ${score}   |   ${cfg.itemLabel}: ×${player.balls}`, VIEW_W / 2, 255);
+      ctx.fillText(
+        i18n.t("victoryStats", { score, item: i18n.t("item_" + selectedChar), count: player.balls }),
+        VIEW_W / 2,
+        255,
+        560
+      );
       ctx.fillStyle = "#8CF79B";
-      ctx.fillText("PRESS R OR SPACE TO PLAY AGAIN", VIEW_W / 2, 312);
+      ctx.fillText(i18n.t(isTouchDevice() ? "victorySubTouch" : "victorySub"), VIEW_W / 2, 312, 560);
       ctx.restore();
     }
 
@@ -1634,13 +1818,14 @@
     ctx.fillStyle = "rgba(8, 12, 26, 0.78)";
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
+    const selectTitle = i18n.t("selectTitle");
     ctx.textAlign = "center";
-    ctx.font = "900 50px 'Courier New', Impact, sans-serif";
+    ctx.font = `900 50px ${FONT_DISPLAY}`;
     ctx.lineWidth = 9;
     ctx.strokeStyle = "#12101A";
-    ctx.strokeText("SELECT CHARACTER", VIEW_W / 2, 84);
+    ctx.strokeText(selectTitle, VIEW_W / 2, 84);
     ctx.fillStyle = "#FFD43B";
-    ctx.fillText("SELECT CHARACTER", VIEW_W / 2, 84);
+    ctx.fillText(selectTitle, VIEW_W / 2, 84);
 
     const drawCard = (cfg, rect, isSelected, isHovered) => {
       const bob = isSelected ? Math.sin(stateTimer * 6) * 4 : 0;
@@ -1696,9 +1881,9 @@
     ctx.lineWidth = 4;
     ctx.fillRect(sb.x, sb.y, sb.w, sb.h);
     ctx.strokeRect(sb.x, sb.y, sb.w, sb.h);
-    ctx.font = "900 24px 'Courier New', monospace";
+    ctx.font = `900 24px ${FONT_UI}`;
     ctx.fillStyle = hoverTarget === "start" ? "#12101A" : "#FFFFFF";
-    ctx.fillText("START", sb.x + sb.w / 2, sb.y + 35);
+    ctx.fillText(i18n.t("startBtn"), sb.x + sb.w / 2, sb.y + 35);
 
     ctx.restore();
   }
@@ -1718,9 +1903,21 @@
     get state() { return gameState; },
     get player() { return player; },
     get banner() { return banner; },
+    get lang() { return i18n.getLang(); },
+    setLang: (l) => i18n.setLang(l),
   };
 
+  i18n.onChange(applyDomTranslations);
+  document.body.classList.toggle("is-touch", isTouchDevice());
+  window.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (e.pointerType === "touch") document.body.classList.add("is-touch");
+    },
+    { passive: true }
+  );
   resetLevelState();
+  applyDomTranslations();
   gameState = "loading";
   loadAssets(() => {
     gameState = "title";

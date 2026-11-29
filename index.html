@@ -2,9 +2,12 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#141a2e" />
   <title>Super Dario — 16-Bit Retro Platformer</title>
-  <link rel="stylesheet" href="style.css?v=6" />
+  <link rel="stylesheet" href="style.css?v=7" />
 </head>
 <body>
   <div class="cabinet">
@@ -12,14 +15,15 @@
       <div id="hud-brand" class="hud-brand">DARI00</div>
       <div class="hud-stats">
         <div class="stat"><span id="hud-item-label" class="label">BALLS</span><span id="hud-balls" class="val gold">×1</span></div>
-        <div class="stat"><span class="label">COINS</span><span id="hud-coins" class="val">00</span></div>
-        <div class="stat"><span class="label">SCORE</span><span id="hud-score" class="val">000000</span></div>
-        <div class="stat"><span class="label">TIME</span><span id="hud-time" class="val">300</span></div>
+        <div class="stat"><span class="label" data-i18n="hudCoins">COINS</span><span id="hud-coins" class="val">00</span></div>
+        <div class="stat"><span class="label" data-i18n="hudScore">SCORE</span><span id="hud-score" class="val">000000</span></div>
+        <div class="stat"><span class="label" data-i18n="hudTime">TIME</span><span id="hud-time" class="val">300</span></div>
       </div>
       <div class="hud-actions">
-        <button id="btn-select" type="button" title="Select Character (C)">👤 换角色</button>
-        <button id="btn-mute" type="button" title="Toggle Sound (M)">🔊 SFX</button>
-        <button id="btn-restart" type="button" title="Restart (R)">↻ RESET</button>
+        <button id="btn-select" type="button" data-i18n="btnSelect" data-i18n-title="btnSelectTitle" title="Select Character (C)">👤 换角色</button>
+        <button id="btn-mute" type="button" data-i18n="btnSfx" data-i18n-title="btnMuteTitle" title="Toggle Sound (M)">🔊 SFX</button>
+        <button id="btn-restart" type="button" data-i18n="btnRestart" data-i18n-title="btnRestartTitle" title="Restart (R)">↻ RESET</button>
+        <button id="btn-lang" class="btn-lang" type="button" data-i18n-title="btnLangTitle" aria-label="Switch Language"><span class="lang-icon">🌐</span><span class="lang-opt" data-lang="zh">中</span><span class="lang-sep">/</span><span class="lang-opt" data-lang="en">EN</span></button>
       </div>
     </header>
 
@@ -27,18 +31,31 @@
       <canvas id="gameCanvas" width="960" height="540"></canvas>
     </main>
 
+    <section class="touch-controls" id="touch-controls" aria-label="Touch Controls">
+      <div class="dpad-group" id="dpad-move">
+        <button id="touch-left" class="touch-btn touch-dir" type="button" aria-label="Move Left">◀</button>
+        <button id="touch-right" class="touch-btn touch-dir" type="button" aria-label="Move Right">▶</button>
+      </div>
+      <button id="touch-jump" class="touch-btn touch-jump" type="button" aria-label="Jump">
+        <span class="jump-icon">▲</span>
+        <span class="jump-label" data-i18n="touchJump">跳跃</span>
+      </button>
+    </section>
+
     <footer class="controls-bar">
-      <span><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> 移动</span>
-      <span><kbd>Space</kbd> / <kbd>W</kbd> / <kbd>↑</kbd> 跳跃 / 二段跳</span>
-      <span><kbd>Shift</kbd> 冲刺</span>
-      <span><kbd>C</kbd> 换角色</span>
-      <span><kbd>R</kbd> 重开</span>
-      <span><kbd>M</kbd> 静音</span>
+      <span><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> <span data-i18n="ctrlMove">移动</span></span>
+      <span><kbd>Space</kbd> / <kbd>W</kbd> / <kbd>↑</kbd> <span data-i18n="ctrlJump">跳跃 / 二段跳</span></span>
+      <span><kbd>Shift</kbd> <span data-i18n="ctrlSprint">冲刺</span></span>
+      <span><kbd>C</kbd> <span data-i18n="ctrlChar">换角色</span></span>
+      <span><kbd>R</kbd> <span data-i18n="ctrlRestart">重开</span></span>
+      <span><kbd>M</kbd> <span data-i18n="ctrlMute">静音</span></span>
+      <span><kbd>L</kbd> <span data-i18n="ctrlLang">中/英</span></span>
     </footer>
   </div>
 
-  <script src="js/audio.js?v=6"></script>
-  <script src="js/level.js?v=6"></script>
-  <script src="js/game.js?v=6"></script>
+  <script src="js/audio.js?v=7"></script>
+  <script src="js/i18n.js?v=7"></script>
+  <script src="js/level.js?v=7"></script>
+  <script src="js/game.js?v=7"></script>
 </body>
 </html>

@@ -61,6 +61,9 @@ Hoarding resources doesn't just boost your ego — it mutates your sprite and ac
 | `C` | Open Character Select (`Dari00` / `Ram Altman` / `Alice`) |
 | `R` | Instant Restart |
 | `M` | Mute / Unmute Retro Chiptune SFX |
+| `L` | Switch Language (Chinese / English) |
+
+> 📱 **Mobile Support:** Open directly in your phone browser — supports multi-touch on-screen `◀` / `▶` + `▲` controls as well as tapping the screen to jump or retry in both portrait and landscape layouts.
 
 > 💡 **Pro Tip:** Stomp enemies from above to bounce and clear the path — don't try to face-tank a Blue Whale headbutt, a Crab claw, or get seduced by a Chinese female spy's flying kiss.
 
@@ -76,6 +79,7 @@ SuperDario/
 ├── style.css           # Retro cabinet styling
 ├── js/
 │   ├── game.js         # 60 FPS Canvas loop, physics, double-jump, AI & character states
+│   ├── i18n.js         # Chinese / English bilingual dictionary & persistence
 │   ├── level.js        # Tilemap, blocks, collectibles & character-specific enemy spawns
 │   └── audio.js        # Procedural Web Audio API 8-bit / 16-bit synthesizer (no MP3s!)
 └── assets/
