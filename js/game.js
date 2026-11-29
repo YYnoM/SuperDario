@@ -940,10 +940,31 @@
     return false;
   }
 
+  function isGroundEdgeAhead(en, dir) {
+    if (!en.grounded) return false;
+    const T = level.TILE;
+    const footRow = Math.floor((en.y + en.h + 2) / T);
+    if (footRow !== 13) return false;
+    const curCol = Math.floor((en.x + en.w * 0.5) / T);
+    const isSafeGround = (c) => c >= 0 && c < level.COLS && isSolidTile(13, c) && level.grid[13][c] !== "F";
+    if (!isSafeGround(curCol)) return false;
+    const aheadCol = Math.floor((en.x + (dir > 0 ? en.w + 4 : -4)) / T);
+    const behindCol = Math.floor((en.x + (dir > 0 ? -4 : en.w + 4)) / T);
+    return aheadCol >= 0 && aheadCol < level.COLS && !isSafeGround(aheadCol) && isSafeGround(behindCol);
+  }
+
   function moveAndCollideRect(ent, dt, isPlayer = false) {
     const T = level.TILE;
     const vxDir = ent.vx;
     ent.x += vxDir * dt;
+
+    if (ent.x < 0) {
+      ent.x = 0;
+      ent.vx = isPlayer ? 0 : Math.abs(vxDir);
+    } else if (ent.x + ent.w > level.width) {
+      ent.x = level.width - ent.w;
+      ent.vx = isPlayer ? 0 : -Math.abs(vxDir);
+    }
 
     // Horizontal tile collision (resolve against first hit column without double-flipping across rows)
     let left = Math.floor(ent.x / T);
@@ -952,24 +973,24 @@
     let bottom = Math.floor((ent.y + ent.h - 0.01) / T);
 
     if (vxDir > 0) {
-      let hitCol = -1;
-      for (let c = left; c <= right && hitCol < 0; c++) {
+      let hitCol = null;
+      for (let c = left; c <= right && hitCol === null; c++) {
         for (let r = top; r <= bottom; r++) {
           if (isSolidTile(r, c)) { hitCol = c; break; }
         }
       }
-      if (hitCol >= 0) {
+      if (hitCol !== null) {
         ent.x = hitCol * T - ent.w;
         ent.vx = isPlayer ? 0 : -Math.abs(vxDir);
       }
     } else if (vxDir < 0) {
-      let hitCol = -1;
-      for (let c = right; c >= left && hitCol < 0; c--) {
+      let hitCol = null;
+      for (let c = right; c >= left && hitCol === null; c--) {
         for (let r = top; r <= bottom; r++) {
           if (isSolidTile(r, c)) { hitCol = c; break; }
         }
       }
-      if (hitCol >= 0) {
+      if (hitCol !== null) {
         ent.x = (hitCol + 1) * T;
         ent.vx = isPlayer ? 0 : Math.abs(vxDir);
       }
@@ -1471,7 +1492,7 @@
             const fallDist = isHard ? 74 : 54;
             if (Math.abs(playerCx - (tr.x + tr.w / 2)) < fallDist && player.y > 0) {
               tr.state = "falling";
-              tr.vy = isHard ? 280 : 180;
+              tr.vy = isHard ? 340 : 210;
               tr.triggered = true;
               audio.trollBonk();
               addPopup(tr.x + 20, 48, i18n.t("popupTrap"), "#FF5252");
@@ -1723,15 +1744,25 @@
 
         en.walkPhase += dt * 7;
         en.vy = Math.min(720, en.vy + GRAVITY * dt);
+        if (en.siphoning && (rectHitsSolid(en.x + en.facing * 4, en.y + 4, en.w, en.h - 8) || isGroundEdgeAhead(en, en.facing))) {
+          moveScale = 0;
+        }
         const origVx = en.vx;
         en.vx = origVx * moveScale;
         const scaledVx = en.vx;
         moveAndCollideRect(en, dt, false);
-        if (en.vx !== scaledVx) {
+        if (!en.siphoning && en.vx !== scaledVx) {
           en.facing = en.vx >= 0 ? 1 : -1;
           en.vx = en.facing * Math.abs(origVx);
         } else {
-          en.vx = origVx;
+          en.vx = en.siphoning ? en.facing * Math.abs(origVx) : origVx;
+        }
+
+        if (en.y > VIEW_H + 100) {
+          en.alive = false;
+          en.squishTimer = 0;
+          if (en.summonedBy && en.summonedBy.summonCount > 0) en.summonedBy.summonCount--;
+          continue;
         }
 
         // Aggressive mini-whale hops in Hard mode
@@ -1744,13 +1775,10 @@
           }
         }
 
-        // Turn around before walking into a pit or crumbling tile
-        if (en.grounded) {
-          const aheadCol = Math.floor((en.x + (en.vx > 0 ? en.w + 4 : -4)) / level.TILE);
-          if (aheadCol >= 0 && aheadCol < level.COLS && (!isSolidTile(13, aheadCol) || level.grid[13][aheadCol] === "F")) {
-            en.vx = -en.vx;
-            en.facing = en.vx >= 0 ? 1 : -1;
-          }
+        // Turn around before walking into a pit or crumbling tile (only from safe ground onto an unsafe edge)
+        if (!en.siphoning && isGroundEdgeAhead(en, en.vx >= 0 ? 1 : -1)) {
+          en.vx = -en.vx;
+          en.facing = en.vx >= 0 ? 1 : -1;
         }
 
         // Whale Mage summon trigger
@@ -2410,10 +2438,7 @@
         const tx = Math.round(tr.x - cameraX);
         if (tx < -80 || tx > VIEW_W + 80) continue;
         if (tr.kind === "spike") {
-          if (tr.state === "hidden") {
-            ctx.fillStyle = "#1E293B";
-            ctx.fillRect(tx + 2, tr.y - 3, tr.w - 4, 3);
-          } else {
+          if (tr.state === "extended") {
             const count = 3;
             const sw = tr.w / count;
             for (let s = 0; s < count; s++) {
@@ -2436,7 +2461,7 @@
               ctx.fillRect(Math.round(bx + sw / 2 - 2), tr.y - tr.h + 4, 4, 5);
             }
           }
-        } else if (tr.kind === "falling_block" && (tr.state === "armed" || tr.state === "falling")) {
+        } else if (tr.kind === "falling_block" && tr.state === "falling") {
           const ty = Math.round(tr.y);
           ctx.fillStyle = "#2F3640";
           ctx.fillRect(tx, ty, tr.w, tr.h);

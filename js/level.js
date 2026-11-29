@@ -252,7 +252,7 @@
     }
     for (const fb of trapDef.falling) {
       if (fb.level <= trapLevel) {
-        const startY = trapLevel >= 2 ? -18 : -36;
+        const startY = -48;
         traps.push({
           kind: "falling_block",
           col: fb.col,
